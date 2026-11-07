@@ -16,18 +16,18 @@ The project uses a consolidated Express app approach for Vercel deployment, simi
 - `api/app.ts` - Express app that consolidates all API routes
 - `api/index.ts` - Entry point wrapped with `serverless-http` for Vercel
 - Individual handlers in `api/{route}/index.ts` following the same pattern as before
-- `build-api.js` - esbuild script to compile the API to CommonJS in `dist/api/index.js`
+- `build-api.mjs` - esbuild script to compile the API to CommonJS in `api/index.js`
 
 **Build Process:**
 1. TypeScript compilation with `tsc -b`
-2. API build with esbuild (bundles and compiles to CommonJS)
+2. API build with esbuild (bundles and compiles to CommonJS in `api/index.js`)
 3. Frontend build with Vite
 
 **Vercel Configuration:**
-- Single serverless function at `api/index.js` (compiled, not TypeScript)
-- Runtime: nodejs20.x
-- Output directory: `dist`
+- Single serverless function at `api/index.js` (compiled, auto-detected by Vercel)
+- Output directory: `dist` (for frontend)
 - Build command: `npm run build`
+- Vercel auto-detects `api/index.js` as a serverless function
 
 **Key Dependencies:**
 - `serverless-http` - Wraps Express app for Vercel compatibility

@@ -7,7 +7,7 @@
     "dev": "concurrently \"npm run dev:api\" \"npm run dev:client\"",
     "dev:api": "tsx dev-server.ts",
     "dev:client": "vite",
-    "build": "tsc -b && node build-api.js && vite build",
+    "build": "tsc -b && node build-api.mjs && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
     "postinstall": "prisma skills sync || exit 0",

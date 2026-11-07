@@ -2,7 +2,7 @@ import { build } from 'esbuild';
 import { copyFileSync, mkdirSync, existsSync } from 'fs';
 import { join } from 'path';
 
-const outDir = 'dist/api';
+const outDir = 'api';
 
 // Create output directory
 if (!existsSync(outDir)) {
