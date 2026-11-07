@@ -45,8 +45,8 @@ export default function JobDetail() {
     const amount = prompt(`Enter ${type.toLowerCase()} amount (£):`);
     if (!amount) return;
 
-    const paidBy = prompt('Paid by (AGENT/RESELLER/GIFT_CARD):', 'AGENT');
-    if (!paidBy || !['AGENT', 'RESELLER', 'GIFT_CARD'].includes(paidBy)) {
+    const paidBy = prompt('Paid by (AGENT/RESELLER):', 'AGENT');
+    if (!paidBy || !['AGENT', 'RESELLER'].includes(paidBy)) {
       alert('Invalid payment method');
       return;
     }
@@ -158,10 +158,6 @@ export default function JobDetail() {
             <div className="font-medium">{job.store?.name}</div>
           </div>
           <div>
-            <span className="text-sm text-gray-600">Location:</span>
-            <div className="font-medium">{job.storeLocation || '-'}</div>
-          </div>
-          <div>
             <span className="text-sm text-gray-600">Date:</span>
             <div className="font-medium">
               {new Date(job.purchaseDate).toLocaleDateString('en-GB')}
@@ -171,6 +167,18 @@ export default function JobDetail() {
             <span className="text-sm text-gray-600">Pairs:</span>
             <div className="font-medium">{job.pairsCount}</div>
           </div>
+          {job.purchaseAmount && (
+            <div>
+              <span className="text-sm text-gray-600">Purchase Amount:</span>
+              <div className="font-medium">£{Number(job.purchaseAmount).toFixed(2)}</div>
+            </div>
+          )}
+          {job.purchasePaidBy && (
+            <div>
+              <span className="text-sm text-gray-600">Paid By:</span>
+              <div className="font-medium">{job.purchasePaidBy}</div>
+            </div>
+          )}
         </div>
         {job.purchaseIncident && (
           <div className="mt-4 p-3 bg-orange-50 border border-orange-200 rounded-lg">
@@ -228,6 +236,12 @@ export default function JobDetail() {
                 {job.shippingCost ? `£${Number(job.shippingCost).toFixed(2)}` : '-'}
               </div>
             </div>
+            {job.shippingPaidBy && (
+              <div>
+                <span className="text-sm text-gray-600">Paid By:</span>
+                <div className="font-medium">{job.shippingPaidBy}</div>
+              </div>
+            )}
           </div>
           {job.shippingIncident && (
             <div className="mt-4 p-3 bg-orange-50 border border-orange-200 rounded-lg">

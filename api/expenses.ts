@@ -6,14 +6,14 @@ const expenseSchema = z.object({
   jobId: z.string(),
   expenseType: z.enum(['PURCHASE', 'SHIPPING']),
   amount: z.number().positive(),
-  paidBy: z.enum(['AGENT', 'RESELLER', 'GIFT_CARD']),
+  paidBy: z.enum(['AGENT', 'RESELLER']),
   paymentDate: z.string().optional(),
   reimbursementStatus: z.enum(['NOT_REQUIRED', 'PENDING', 'PARTIALLY_REIMBURSED', 'FULLY_REIMBURSED']).default('NOT_REQUIRED'),
 });
 
 const expenseUpdateSchema = z.object({
   amount: z.number().positive().optional(),
-  paidBy: z.enum(['AGENT', 'RESELLER', 'GIFT_CARD']).optional(),
+  paidBy: z.enum(['AGENT', 'RESELLER']).optional(),
   paymentDate: z.string().optional(),
   reimbursementStatus: z.enum(['NOT_REQUIRED', 'PENDING', 'PARTIALLY_REIMBURSED', 'FULLY_REIMBURSED']).optional(),
 });

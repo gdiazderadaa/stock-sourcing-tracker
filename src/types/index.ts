@@ -21,7 +21,7 @@ export interface Expense {
   jobId: string;
   expenseType: 'PURCHASE' | 'SHIPPING';
   amount: number;
-  paidBy: 'AGENT' | 'RESELLER' | 'GIFT_CARD';
+  paidBy: 'AGENT' | 'RESELLER';
   paymentDate?: string;
   reimbursementStatus: 'NOT_REQUIRED' | 'PENDING' | 'PARTIALLY_REIMBURSED' | 'FULLY_REIMBURSED';
   createdAt: string;
@@ -75,8 +75,9 @@ export interface Job {
   jobReference: string;
   purchaseDate: string;
   storeId: string;
-  storeLocation?: string;
   pairsCount: number;
+  purchaseAmount?: number;
+  purchasePaidBy?: 'AGENT' | 'RESELLER';
   purchaseIncident: boolean;
   purchaseIncidentNotes?: string;
   preparationDate?: string;
@@ -85,6 +86,7 @@ export interface Job {
   courierId?: string;
   trackingNumber?: string;
   shippingCost?: number;
+  shippingPaidBy?: 'AGENT' | 'RESELLER';
   shippingIncident: boolean;
   shippingIncidentNotes?: string;
   shipmentNotes?: string;
@@ -98,7 +100,6 @@ export interface Job {
   expenses?: Expense[];
   giftCards?: GiftCard[];
   servicePayments?: ServicePayment[];
-  reimbursementAllocations?: ReimbursementAllocation[];
 }
 
 export interface Settings {

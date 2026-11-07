@@ -5,8 +5,9 @@ import { z } from 'zod';
 const jobSchema = z.object({
   purchaseDate: z.string(),
   storeId: z.string(),
-  storeLocation: z.string().optional(),
   pairsCount: z.number().int().positive(),
+  purchaseAmount: z.number().optional(),
+  purchasePaidBy: z.enum(['AGENT', 'RESELLER']).optional(),
   purchaseIncident: z.boolean().default(false),
   purchaseIncidentNotes: z.string().optional(),
   preparationDate: z.string().optional(),
@@ -15,6 +16,7 @@ const jobSchema = z.object({
   courierId: z.string().optional(),
   trackingNumber: z.string().optional(),
   shippingCost: z.number().optional(),
+  shippingPaidBy: z.enum(['AGENT', 'RESELLER']).optional(),
   shippingIncident: z.boolean().default(false),
   shippingIncidentNotes: z.string().optional(),
   shipmentNotes: z.string().optional(),
@@ -26,8 +28,9 @@ const jobSchema = z.object({
 const jobUpdateSchema = z.object({
   purchaseDate: z.string().optional(),
   storeId: z.string().optional(),
-  storeLocation: z.string().optional(),
   pairsCount: z.number().int().positive().optional(),
+  purchaseAmount: z.number().optional(),
+  purchasePaidBy: z.enum(['AGENT', 'RESELLER']).optional(),
   purchaseIncident: z.boolean().optional(),
   purchaseIncidentNotes: z.string().optional(),
   preparationDate: z.string().optional(),
@@ -36,6 +39,7 @@ const jobUpdateSchema = z.object({
   courierId: z.string().optional(),
   trackingNumber: z.string().optional(),
   shippingCost: z.number().optional(),
+  shippingPaidBy: z.enum(['AGENT', 'RESELLER']).optional(),
   shippingIncident: z.boolean().optional(),
   shippingIncidentNotes: z.string().optional(),
   shipmentNotes: z.string().optional(),
@@ -56,6 +60,7 @@ export default async function handler(req: any, res: any) {
   if (id) {
     if (req.method === 'GET') {
       try {
+        console.log('GET /api/jobs - Fetching job with id:', id);
         const job = await prisma.job.findUnique({
           where: { id },
           include: {
@@ -72,11 +77,6 @@ export default async function handler(req: any, res: any) {
             },
             giftCards: true,
             servicePayments: true,
-            reimbursementAllocations: {
-              include: {
-                reimbursement: true,
-              },
-            },
           },
         });
 
@@ -84,6 +84,7 @@ export default async function handler(req: any, res: any) {
           return res.status(404).json({ error: 'Job not found' });
         }
 
+        console.log('GET /api/jobs - Job found:', job.jobReference);
         return res.status(200).json(job);
       } catch (error) {
         console.error('Get job error:', error);
@@ -100,13 +101,95 @@ export default async function handler(req: any, res: any) {
         if (validated.preparationDate !== undefined) updateData.preparationDate = validated.preparationDate ? new Date(validated.preparationDate) : null;
         if (validated.shipmentDate !== undefined) updateData.shipmentDate = validated.shipmentDate ? new Date(validated.shipmentDate) : null;
 
-        const job = await prisma.job.update({
-          where: { id },
-          data: updateData,
-          include: {
-            store: true,
-            courier: true,
-          },
+        const job = await prisma.$transaction(async (tx: any) => {
+          const updatedJob = await tx.job.update({
+            where: { id },
+            data: updateData,
+            include: {
+              store: true,
+              courier: true,
+            },
+          });
+
+          // Check if we need to create or update purchase expense
+          if (validated.purchasePaidBy === 'AGENT' && validated.purchaseAmount) {
+            const existingPurchaseExpense = await tx.expense.findFirst({
+              where: {
+                jobId: id,
+                expenseType: 'PURCHASE',
+              },
+            });
+
+            const paymentDate = validated.purchaseDate
+              ? new Date(validated.purchaseDate)
+              : existingPurchaseExpense?.paymentDate
+              ? new Date(existingPurchaseExpense.paymentDate)
+              : new Date();
+
+            if (existingPurchaseExpense) {
+              await tx.expense.update({
+                where: { id: existingPurchaseExpense.id },
+                data: {
+                  amount: validated.purchaseAmount,
+                  paidBy: 'AGENT',
+                  paymentDate,
+                  reimbursementStatus: 'PENDING',
+                },
+              });
+            } else {
+              await tx.expense.create({
+                data: {
+                  jobId: id,
+                  expenseType: 'PURCHASE',
+                  amount: validated.purchaseAmount,
+                  paidBy: 'AGENT',
+                  paymentDate,
+                  reimbursementStatus: 'PENDING',
+                },
+              });
+            }
+          }
+
+          // Check if we need to create or update shipping expense
+          if (validated.shippingPaidBy === 'AGENT' && validated.shippingCost) {
+            const existingShippingExpense = await tx.expense.findFirst({
+              where: {
+                jobId: id,
+                expenseType: 'SHIPPING',
+              },
+            });
+
+            const paymentDate = validated.shipmentDate
+              ? new Date(validated.shipmentDate)
+              : existingShippingExpense?.paymentDate
+              ? new Date(existingShippingExpense.paymentDate)
+              : new Date();
+
+            if (existingShippingExpense) {
+              await tx.expense.update({
+                where: { id: existingShippingExpense.id },
+                data: {
+                  amount: validated.shippingCost,
+                  paidBy: 'AGENT',
+                  paymentDate,
+                  reimbursementStatus: 'PENDING',
+                },
+              });
+            } else {
+              await tx.expense.create({
+                data: {
+                  jobId: id,
+                  expenseType: 'SHIPPING',
+                  amount: validated.shippingCost,
+                  paidBy: 'AGENT',
+                  paymentDate,
+                  reimbursementStatus: 'PENDING',
+                },
+              });
+            }
+          }
+
+          return updatedJob;
         });
 
         return res.status(200).json(job);
@@ -197,18 +280,50 @@ export default async function handler(req: any, res: any) {
 
       const jobReference = `JOB-${String(nextNumber).padStart(4, '0')}`;
 
-      const job = await prisma.job.create({
-        data: {
-          ...validated,
-          purchaseDate: new Date(validated.purchaseDate),
-          preparationDate: validated.preparationDate ? new Date(validated.preparationDate) : null,
-          shipmentDate: validated.shipmentDate ? new Date(validated.shipmentDate) : null,
-          jobReference,
-        },
-        include: {
-          store: true,
-          courier: true,
-        },
+      const job = await prisma.$transaction(async (tx: any) => {
+        const newJob = await tx.job.create({
+          data: {
+            ...validated,
+            purchaseDate: new Date(validated.purchaseDate),
+            preparationDate: validated.preparationDate ? new Date(validated.preparationDate) : null,
+            shipmentDate: validated.shipmentDate ? new Date(validated.shipmentDate) : null,
+            jobReference,
+          },
+          include: {
+            store: true,
+            courier: true,
+          },
+        });
+
+        // Auto-create expense for purchase if paid by AGENT
+        if (validated.purchasePaidBy === 'AGENT' && validated.purchaseAmount) {
+          await tx.expense.create({
+            data: {
+              jobId: newJob.id,
+              expenseType: 'PURCHASE',
+              amount: validated.purchaseAmount,
+              paidBy: 'AGENT',
+              paymentDate: new Date(validated.purchaseDate),
+              reimbursementStatus: 'PENDING',
+            },
+          });
+        }
+
+        // Auto-create expense for shipping if paid by AGENT
+        if (validated.shippingPaidBy === 'AGENT' && validated.shippingCost) {
+          await tx.expense.create({
+            data: {
+              jobId: newJob.id,
+              expenseType: 'SHIPPING',
+              amount: validated.shippingCost,
+              paidBy: 'AGENT',
+              paymentDate: validated.shipmentDate ? new Date(validated.shipmentDate) : new Date(),
+              reimbursementStatus: 'PENDING',
+            },
+          });
+        }
+
+        return newJob;
       });
 
       return res.status(201).json(job);

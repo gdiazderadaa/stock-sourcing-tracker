@@ -37,8 +37,9 @@ model Job {
   jobReference          String           @unique
   purchaseDate          DateTime
   storeId               String
-  storeLocation         String?
   pairsCount            Int
+  purchaseAmount        Decimal?         @db.Decimal(10, 2)
+  purchasePaidBy        PaidBy?
   purchaseIncident      Boolean          @default(false)
   purchaseIncidentNotes String?
   preparationDate       DateTime?
@@ -47,6 +48,7 @@ model Job {
   courierId             String?
   trackingNumber        String?
   shippingCost          Decimal?         @db.Decimal(10, 2)
+  shippingPaidBy        PaidBy?
   shippingIncident      Boolean          @default(false)
   shippingIncidentNotes String?
   shipmentNotes         String?
@@ -151,7 +153,6 @@ enum ExpenseType {
 enum PaidBy {
   AGENT
   RESELLER
-  GIFT_CARD
 }
 
 enum ReimbursementStatus {

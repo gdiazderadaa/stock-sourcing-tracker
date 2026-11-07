@@ -18,8 +18,9 @@ export default function JobForm() {
   const [formData, setFormData] = useState({
     purchaseDate: new Date().toISOString().split('T')[0],
     storeId: '',
-    storeLocation: '',
     pairsCount: 1,
+    purchaseAmount: '',
+    purchasePaidBy: '' as 'AGENT' | 'RESELLER' | '',
     purchaseIncident: false,
     purchaseIncidentNotes: '',
     preparationDate: '',
@@ -28,6 +29,7 @@ export default function JobForm() {
     courierId: '',
     trackingNumber: '',
     shippingCost: '',
+    shippingPaidBy: '' as 'AGENT' | 'RESELLER' | '',
     shippingIncident: false,
     shippingIncidentNotes: '',
     shipmentNotes: '',
@@ -55,8 +57,9 @@ export default function JobForm() {
         setFormData({
           purchaseDate: new Date(jobData.purchaseDate).toISOString().split('T')[0],
           storeId: jobData.storeId,
-          storeLocation: jobData.storeLocation || '',
           pairsCount: jobData.pairsCount,
+          purchaseAmount: jobData.purchaseAmount?.toString() || '',
+          purchasePaidBy: jobData.purchasePaidBy || '',
           purchaseIncident: jobData.purchaseIncident,
           purchaseIncidentNotes: jobData.purchaseIncidentNotes || '',
           preparationDate: jobData.preparationDate
@@ -69,6 +72,7 @@ export default function JobForm() {
           courierId: jobData.courierId || '',
           trackingNumber: jobData.trackingNumber || '',
           shippingCost: jobData.shippingCost?.toString() || '',
+          shippingPaidBy: jobData.shippingPaidBy || '',
           shippingIncident: jobData.shippingIncident,
           shippingIncidentNotes: jobData.shippingIncidentNotes || '',
           shipmentNotes: jobData.shipmentNotes || '',
@@ -95,13 +99,42 @@ export default function JobForm() {
     setSaving(true);
 
     try {
-      const data = {
-        ...formData,
+      const data: any = {
+        purchaseDate: formData.purchaseDate,
+        storeId: formData.storeId,
         pairsCount: Number(formData.pairsCount),
-        boxesCount: formData.boxesCount ? Number(formData.boxesCount) : null,
-        shippingCost: formData.shippingCost ? Number(formData.shippingCost) : null,
+        purchaseAmount: formData.purchaseAmount ? Number(formData.purchaseAmount) : undefined,
+        purchaseIncident: formData.purchaseIncident,
+        purchaseIncidentNotes: formData.purchaseIncidentNotes || undefined,
+        boxesCount: formData.boxesCount ? Number(formData.boxesCount) : undefined,
+        shippingCost: formData.shippingCost ? Number(formData.shippingCost) : undefined,
+        shippingIncident: formData.shippingIncident,
+        shippingIncidentNotes: formData.shippingIncidentNotes || undefined,
+        shipmentNotes: formData.shipmentNotes || undefined,
+        status: formData.status,
         agreedServiceFee: Number(formData.agreedServiceFee),
+        generalNotes: formData.generalNotes || undefined,
       };
+
+      // Only include optional fields if they have values
+      if (formData.purchasePaidBy) {
+        data.purchasePaidBy = formData.purchasePaidBy;
+      }
+      if (formData.preparationDate) {
+        data.preparationDate = formData.preparationDate;
+      }
+      if (formData.shipmentDate) {
+        data.shipmentDate = formData.shipmentDate;
+      }
+      if (formData.courierId) {
+        data.courierId = formData.courierId;
+      }
+      if (formData.trackingNumber) {
+        data.trackingNumber = formData.trackingNumber;
+      }
+      if (formData.shippingPaidBy) {
+        data.shippingPaidBy = formData.shippingPaidBy;
+      }
 
       if (isEdit && id) {
         await api.jobs.update(id, data);
@@ -177,19 +210,6 @@ export default function JobForm() {
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
-                Store Location
-              </label>
-              <input
-                type="text"
-                value={formData.storeLocation}
-                onChange={(e) =>
-                  setFormData({ ...formData, storeLocation: e.target.value })
-                }
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
                 Number of Pairs *
               </label>
               <input
@@ -202,6 +222,37 @@ export default function JobForm() {
                 }
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
               />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Purchase Amount (£)
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                value={formData.purchaseAmount}
+                onChange={(e) =>
+                  setFormData({ ...formData, purchaseAmount: e.target.value })
+                }
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Paid By
+              </label>
+              <select
+                value={formData.purchasePaidBy}
+                onChange={(e) =>
+                  setFormData({ ...formData, purchasePaidBy: e.target.value as any })
+                }
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              >
+                <option value="">Select payment method</option>
+                <option value="AGENT">Agent (You)</option>
+                <option value="RESELLER">Reseller</option>
+              </select>
             </div>
           </div>
           <div className="mt-4">
@@ -329,6 +380,22 @@ export default function JobForm() {
                 }
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
               />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Shipping Paid By
+              </label>
+              <select
+                value={formData.shippingPaidBy}
+                onChange={(e) =>
+                  setFormData({ ...formData, shippingPaidBy: e.target.value as any })
+                }
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              >
+                <option value="">Select payment method</option>
+                <option value="AGENT">Agent (You)</option>
+                <option value="RESELLER">Reseller</option>
+              </select>
             </div>
           </div>
           <div className="mt-4">
