@@ -47,5 +47,27 @@ The `vercel.json` file configures:
 - Build command: `npm run build`
 - Output directory: `dist`
 - SPA routing with rewrites for API routes
+- Consolidated API routes to stay within Hobby plan limits (max 12 serverless functions)
+
+### Serverless Functions (11 total, within Hobby limit)
+
+The following Vercel serverless functions are deployed:
+1. `/api/auth/login` - User authentication
+2. `/api/auth/logout` - User logout
+3. `/api/couriers` - Courier management
+4. `/api/dashboard` - Dashboard metrics
+5. `/api/expenses` - Expense management (GET/PUT via query params for individual expenses)
+6. `/api/gift-cards` - Gift card management
+7. `/api/jobs` - Job management (GET/PUT/DELETE via query params for individual jobs)
+8. `/api/reimbursements` - Reimbursement management
+9. `/api/service-payments` - Service payment management
+10. `/api/settings` - Settings management
+11. `/api/stores` - Store management
+
+### Route Consolidation
+
+To stay within the 12-function Hobby limit, dynamic routes are consolidated:
+- `/api/jobs/:id` → handled by `/api/jobs?id=:id`
+- `/api/expenses/:id` → handled by `/api/expenses?id=:id`
 
 The local build command matches the Vercel build command exactly, ensuring that any build error caught locally will also be caught in Vercel.

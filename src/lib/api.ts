@@ -40,19 +40,19 @@ export const api = {
       const query = searchParams.toString();
       return fetchAPI(`/jobs${query ? `?${query}` : ''}`);
     },
-    get: (id: string) => fetchAPI(`/jobs/${id}`),
+    get: (id: string) => fetchAPI(`/jobs?id=${id}`),
     create: (data: any) =>
       fetchAPI('/jobs', {
         method: 'POST',
         body: JSON.stringify(data),
       }),
     update: (id: string, data: any) =>
-      fetchAPI(`/jobs/${id}`, {
+      fetchAPI(`/jobs?id=${id}`, {
         method: 'PUT',
         body: JSON.stringify(data),
       }),
     delete: (id: string) =>
-      fetchAPI(`/jobs/${id}`, {
+      fetchAPI(`/jobs?id=${id}`, {
         method: 'DELETE',
       }),
   },
@@ -79,7 +79,7 @@ export const api = {
         body: JSON.stringify(data),
       }),
     update: (id: string, data: any) =>
-      fetchAPI(`/expenses/${id}`, {
+      fetchAPI(`/expenses?id=${id}`, {
         method: 'PUT',
         body: JSON.stringify(data),
       }),

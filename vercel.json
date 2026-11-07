@@ -5,6 +5,14 @@
   "framework": null,
   "rewrites": [
     {
+      "source": "/api/jobs/:id",
+      "destination": "/api/jobs?id=:id"
+    },
+    {
+      "source": "/api/expenses/:id",
+      "destination": "/api/expenses?id=:id"
+    },
+    {
       "source": "/api/:path*",
       "destination": "/api/:path*"
     },
