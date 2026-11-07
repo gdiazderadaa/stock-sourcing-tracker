@@ -1,5 +1,5 @@
-import { prisma } from '../lib/prisma';
-import { getSessionFromRequest } from '../lib/auth';
+import { prisma } from '../api-lib/prisma';
+import { getSessionFromRequest } from '../api-lib/auth';
 
 export default async function handler(req: any, res: any) {
   const user = await getSessionFromRequest(req);

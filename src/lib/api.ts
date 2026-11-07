@@ -21,12 +21,12 @@ export async function fetchAPI(endpoint: string, options?: RequestInit) {
 export const api = {
   auth: {
     login: (email: string, password: string) =>
-      fetchAPI('/auth/login', {
+      fetchAPI('/auth', {
         method: 'POST',
         body: JSON.stringify({ email, password }),
       }),
     logout: () =>
-      fetchAPI('/auth/logout', {
+      fetchAPI('/auth?action=logout', {
         method: 'POST',
       }),
   },

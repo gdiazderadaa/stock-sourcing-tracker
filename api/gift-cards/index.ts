@@ -1,5 +1,5 @@
-import { prisma } from '../lib/prisma';
-import { getSessionFromRequest } from '../lib/auth';
+import { prisma } from '../api-lib/prisma';
+import { getSessionFromRequest } from '../api-lib/auth';
 import { z } from 'zod';
 
 const giftCardSchema = z.object({
