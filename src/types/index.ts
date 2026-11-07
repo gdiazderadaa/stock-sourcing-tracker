@@ -1,0 +1,132 @@
+export interface User {
+  id: string;
+  email: string;
+}
+
+export interface Store {
+  id: string;
+  name: string;
+  location?: string;
+  active: boolean;
+}
+
+export interface Courier {
+  id: string;
+  name: string;
+  active: boolean;
+}
+
+export interface Expense {
+  id: string;
+  jobId: string;
+  expenseType: 'PURCHASE' | 'SHIPPING';
+  amount: number;
+  paidBy: 'AGENT' | 'RESELLER' | 'GIFT_CARD';
+  paymentDate?: string;
+  reimbursementStatus: 'NOT_REQUIRED' | 'PENDING' | 'PARTIALLY_REIMBURSED' | 'FULLY_REIMBURSED';
+  createdAt: string;
+  updatedAt: string;
+  reimbursementAllocations?: ReimbursementAllocation[];
+}
+
+export interface GiftCard {
+  id: string;
+  jobId: string;
+  amountReceived: number;
+  amountUsed: number;
+  receivedDate: string;
+  notes?: string;
+  createdAt: string;
+}
+
+export interface ServicePayment {
+  id: string;
+  jobId: string;
+  amount: number;
+  paymentDate: string;
+  notes?: string;
+  createdAt: string;
+}
+
+export interface ReimbursementAllocation {
+  id: string;
+  reimbursementId: string;
+  expenseId: string;
+  allocatedAmount: number;
+  createdAt: string;
+  reimbursement?: Reimbursement;
+}
+
+export interface Reimbursement {
+  id: string;
+  totalAmount: number;
+  paymentDate: string;
+  paymentMethod?: string;
+  reference?: string;
+  notes?: string;
+  createdAt: string;
+  allocations?: ReimbursementAllocation[];
+}
+
+export type JobStatus = 'PURCHASED' | 'PREPARING' | 'READY_TO_SHIP' | 'SHIPPED' | 'COMPLETED';
+
+export interface Job {
+  id: string;
+  jobReference: string;
+  purchaseDate: string;
+  storeId: string;
+  storeLocation?: string;
+  pairsCount: number;
+  purchaseIncident: boolean;
+  purchaseIncidentNotes?: string;
+  preparationDate?: string;
+  boxesCount?: number;
+  shipmentDate?: string;
+  courierId?: string;
+  trackingNumber?: string;
+  shippingCost?: number;
+  shippingIncident: boolean;
+  shippingIncidentNotes?: string;
+  shipmentNotes?: string;
+  status: JobStatus;
+  agreedServiceFee: number;
+  generalNotes?: string;
+  createdAt: string;
+  updatedAt: string;
+  store?: Store;
+  courier?: Courier;
+  expenses?: Expense[];
+  giftCards?: GiftCard[];
+  servicePayments?: ServicePayment[];
+  reimbursementAllocations?: ReimbursementAllocation[];
+}
+
+export interface Settings {
+  id: string;
+  defaultServiceFee: number;
+  currency: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DashboardMetrics {
+  totalJobs: number;
+  completedJobs: number;
+  totalPairs: number;
+  totalBoxes: number;
+  totalServiceFeesGenerated: number;
+  totalServiceFeesReceived: number;
+  outstandingServiceFees: number;
+  outstandingReimbursements: number;
+  totalExpensesAdvanced: number;
+  totalReimbursementsReceived: number;
+}
+
+export interface DashboardData {
+  metrics: DashboardMetrics;
+  recentJobs: Job[];
+  jobsWithOutstandingReimbursements: Job[];
+  jobsWithUnpaidServiceFees: Job[];
+  jobsWithIncidents: Job[];
+  monthlyActivity: any[];
+}

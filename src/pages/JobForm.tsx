@@ -1,0 +1,454 @@
+import { useEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { api } from '../lib/api';
+import { Job, Store, Courier, Settings } from '../types';
+import { ArrowLeft, Save } from 'lucide-react';
+
+export default function JobForm() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const isEdit = !!id;
+
+  const [job, setJob] = useState<Job | null>(null);
+  const [stores, setStores] = useState<Store[]>([]);
+  const [couriers, setCouriers] = useState<Courier[]>([]);
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  const [formData, setFormData] = useState({
+    purchaseDate: new Date().toISOString().split('T')[0],
+    storeId: '',
+    storeLocation: '',
+    pairsCount: 1,
+    purchaseIncident: false,
+    purchaseIncidentNotes: '',
+    preparationDate: '',
+    boxesCount: '',
+    shipmentDate: '',
+    courierId: '',
+    trackingNumber: '',
+    shippingCost: '',
+    shippingIncident: false,
+    shippingIncidentNotes: '',
+    shipmentNotes: '',
+    status: 'PURCHASED' as const,
+    agreedServiceFee: 10,
+    generalNotes: '',
+  });
+
+  useEffect(() => {
+    loadData();
+  }, [id]);
+
+  const loadData = async () => {
+    try {
+      const [storesData, couriersData, settingsData] = await Promise.all([
+        api.stores.list(),
+        api.couriers.list(),
+        api.settings.get(),
+      ]);
+
+      setStores(storesData);
+      setCouriers(couriersData);
+      setSettings(settingsData);
+
+      if (isEdit && id) {
+        const jobData = await api.jobs.get(id);
+        setJob(jobData);
+        setFormData({
+          purchaseDate: new Date(jobData.purchaseDate).toISOString().split('T')[0],
+          storeId: jobData.storeId,
+          storeLocation: jobData.storeLocation || '',
+          pairsCount: jobData.pairsCount,
+          purchaseIncident: jobData.purchaseIncident,
+          purchaseIncidentNotes: jobData.purchaseIncidentNotes || '',
+          preparationDate: jobData.preparationDate
+            ? new Date(jobData.preparationDate).toISOString().split('T')[0]
+            : '',
+          boxesCount: jobData.boxesCount?.toString() || '',
+          shipmentDate: jobData.shipmentDate
+            ? new Date(jobData.shipmentDate).toISOString().split('T')[0]
+            : '',
+          courierId: jobData.courierId || '',
+          trackingNumber: jobData.trackingNumber || '',
+          shippingCost: jobData.shippingCost?.toString() || '',
+          shippingIncident: jobData.shippingIncident,
+          shippingIncidentNotes: jobData.shippingIncidentNotes || '',
+          shipmentNotes: jobData.shipmentNotes || '',
+          status: jobData.status,
+          agreedServiceFee: Number(jobData.agreedServiceFee),
+          generalNotes: jobData.generalNotes || '',
+        });
+      } else if (settingsData) {
+        setFormData((prev) => ({
+          ...prev,
+          agreedServiceFee: Number(settingsData.defaultServiceFee),
+        }));
+      }
+    } catch (error) {
+      console.error('Failed to load data:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+
+    try {
+      const data = {
+        ...formData,
+        pairsCount: Number(formData.pairsCount),
+        boxesCount: formData.boxesCount ? Number(formData.boxesCount) : null,
+        shippingCost: formData.shippingCost ? Number(formData.shippingCost) : null,
+        agreedServiceFee: Number(formData.agreedServiceFee),
+      };
+
+      if (isEdit && id) {
+        await api.jobs.update(id, data);
+      } else {
+        await api.jobs.create(data);
+      }
+
+      navigate('/jobs');
+    } catch (error) {
+      console.error('Failed to save job:', error);
+      alert('Failed to save job');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) {
+    return <div className="text-center py-12">Loading...</div>;
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center gap-4">
+        <button
+          onClick={() => navigate('/jobs')}
+          className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+        >
+          <ArrowLeft className="w-5 h-5" />
+        </button>
+        <h1 className="text-2xl font-bold text-gray-900">
+          {isEdit ? 'Edit Job' : 'New Job'}
+        </h1>
+      </div>
+
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {/* Purchase Details */}
+        <section className="bg-white rounded-lg shadow p-6">
+          <h2 className="text-lg font-semibold mb-4">Purchase Details</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Purchase Date *
+              </label>
+              <input
+                type="date"
+                required
+                value={formData.purchaseDate}
+                onChange={(e) =>
+                  setFormData({ ...formData, purchaseDate: e.target.value })
+                }
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Store *
+              </label>
+              <select
+                required
+                value={formData.storeId}
+                onChange={(e) =>
+                  setFormData({ ...formData, storeId: e.target.value })
+                }
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              >
+                <option value="">Select a store</option>
+                {stores.map((store) => (
+                  <option key={store.id} value={store.id}>
+                    {store.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Store Location
+              </label>
+              <input
+                type="text"
+                value={formData.storeLocation}
+                onChange={(e) =>
+                  setFormData({ ...formData, storeLocation: e.target.value })
+                }
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Number of Pairs *
+              </label>
+              <input
+                type="number"
+                required
+                min="1"
+                value={formData.pairsCount}
+                onChange={(e) =>
+                  setFormData({ ...formData, pairsCount: Number(e.target.value) })
+                }
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              />
+            </div>
+          </div>
+          <div className="mt-4">
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={formData.purchaseIncident}
+                onChange={(e) =>
+                  setFormData({ ...formData, purchaseIncident: e.target.checked })
+                }
+                className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+              />
+              <span className="text-sm font-medium text-gray-700">
+                Purchase Incident
+              </span>
+            </label>
+            {formData.purchaseIncident && (
+              <textarea
+                value={formData.purchaseIncidentNotes}
+                onChange={(e) =>
+                  setFormData({ ...formData, purchaseIncidentNotes: e.target.value })
+                }
+                placeholder="Describe the incident..."
+                rows={3}
+                className="mt-2 w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              />
+            )}
+          </div>
+        </section>
+
+        {/* Preparation Details */}
+        <section className="bg-white rounded-lg shadow p-6">
+          <h2 className="text-lg font-semibold mb-4">Preparation Details</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Preparation Date
+              </label>
+              <input
+                type="date"
+                value={formData.preparationDate}
+                onChange={(e) =>
+                  setFormData({ ...formData, preparationDate: e.target.value })
+                }
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Number of Boxes
+              </label>
+              <input
+                type="number"
+                min="1"
+                value={formData.boxesCount}
+                onChange={(e) =>
+                  setFormData({ ...formData, boxesCount: e.target.value })
+                }
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* Shipping Details */}
+        <section className="bg-white rounded-lg shadow p-6">
+          <h2 className="text-lg font-semibold mb-4">Shipping Details</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Shipment Date
+              </label>
+              <input
+                type="date"
+                value={formData.shipmentDate}
+                onChange={(e) =>
+                  setFormData({ ...formData, shipmentDate: e.target.value })
+                }
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Courier
+              </label>
+              <select
+                value={formData.courierId}
+                onChange={(e) =>
+                  setFormData({ ...formData, courierId: e.target.value })
+                }
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              >
+                <option value="">Select a courier</option>
+                {couriers.map((courier) => (
+                  <option key={courier.id} value={courier.id}>
+                    {courier.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Tracking Number
+              </label>
+              <input
+                type="text"
+                value={formData.trackingNumber}
+                onChange={(e) =>
+                  setFormData({ ...formData, trackingNumber: e.target.value })
+                }
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Shipping Cost (£)
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                value={formData.shippingCost}
+                onChange={(e) =>
+                  setFormData({ ...formData, shippingCost: e.target.value })
+                }
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              />
+            </div>
+          </div>
+          <div className="mt-4">
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={formData.shippingIncident}
+                onChange={(e) =>
+                  setFormData({ ...formData, shippingIncident: e.target.checked })
+                }
+                className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+              />
+              <span className="text-sm font-medium text-gray-700">
+                Shipping Incident
+              </span>
+            </label>
+            {formData.shippingIncident && (
+              <textarea
+                value={formData.shippingIncidentNotes}
+                onChange={(e) =>
+                  setFormData({ ...formData, shippingIncidentNotes: e.target.value })
+                }
+                placeholder="Describe the incident..."
+                rows={3}
+                className="mt-2 w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              />
+            )}
+          </div>
+          <div className="mt-4">
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Shipment Notes
+            </label>
+            <textarea
+              value={formData.shipmentNotes}
+              onChange={(e) =>
+                setFormData({ ...formData, shipmentNotes: e.target.value })
+              }
+              placeholder="Additional shipping notes..."
+              rows={2}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+            />
+          </div>
+        </section>
+
+        {/* Status and Service Fee */}
+        <section className="bg-white rounded-lg shadow p-6">
+          <h2 className="text-lg font-semibold mb-4">Status & Service Fee</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Status
+              </label>
+              <select
+                value={formData.status}
+                onChange={(e) =>
+                  setFormData({
+                    ...formData,
+                    status: e.target.value as any,
+                  })
+                }
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              >
+                <option value="PURCHASED">Purchased</option>
+                <option value="PREPARING">Preparing</option>
+                <option value="READY_TO_SHIP">Ready to Ship</option>
+                <option value="SHIPPED">Shipped</option>
+                <option value="COMPLETED">Completed</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Agreed Service Fee (£)
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                required
+                value={formData.agreedServiceFee}
+                onChange={(e) =>
+                  setFormData({
+                    ...formData,
+                    agreedServiceFee: Number(e.target.value),
+                  })
+                }
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              />
+            </div>
+          </div>
+          <div className="mt-4">
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              General Notes
+            </label>
+            <textarea
+              value={formData.generalNotes}
+              onChange={(e) =>
+                setFormData({ ...formData, generalNotes: e.target.value })
+              }
+              placeholder="Additional notes..."
+              rows={3}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+            />
+          </div>
+        </section>
+
+        {/* Submit Button */}
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            disabled={saving}
+            className="flex items-center gap-2 px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <Save className="w-5 h-5" />
+            {saving ? 'Saving...' : isEdit ? 'Update Job' : 'Create Job'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}

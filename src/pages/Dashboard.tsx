@@ -1,0 +1,177 @@
+import { useEffect, useState } from 'react';
+import { api } from '../lib/api';
+import { DashboardData } from '../types';
+import { PoundSterling, Package, Truck, CheckCircle, AlertCircle, Clock } from 'lucide-react';
+
+export default function Dashboard() {
+  const [data, setData] = useState<DashboardData | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    loadDashboard();
+  }, []);
+
+  const loadDashboard = async () => {
+    try {
+      const result = await api.dashboard.get();
+      setData(result);
+    } catch (error) {
+      console.error('Failed to load dashboard:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (loading) {
+    return <div className="text-center py-12">Loading...</div>;
+  }
+
+  if (!data) {
+    return <div className="text-center py-12 text-gray-600">Failed to load dashboard</div>;
+  }
+
+  const metrics = data.metrics;
+
+  return (
+    <div className="space-y-6">
+      <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
+
+      {/* Metrics Grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <MetricCard
+          label="Total Jobs"
+          value={metrics.totalJobs}
+          icon={Package}
+        />
+        <MetricCard
+          label="Completed Jobs"
+          value={metrics.completedJobs}
+          icon={CheckCircle}
+        />
+        <MetricCard
+          label="Total Pairs"
+          value={metrics.totalPairs}
+          icon={Package}
+        />
+        <MetricCard
+          label="Total Boxes Shipped"
+          value={metrics.totalBoxes}
+          icon={Truck}
+        />
+        <MetricCard
+          label="Service Fees Generated"
+          value={`£${metrics.totalServiceFeesGenerated.toFixed(2)}`}
+          icon={PoundSterling}
+        />
+        <MetricCard
+          label="Service Fees Received"
+          value={`£${metrics.totalServiceFeesReceived.toFixed(2)}`}
+          icon={PoundSterling}
+        />
+        <MetricCard
+          label="Outstanding Service Fees"
+          value={`£${metrics.outstandingServiceFees.toFixed(2)}`}
+          icon={Clock}
+          highlight={metrics.outstandingServiceFees > 0}
+        />
+        <MetricCard
+          label="Outstanding Reimbursements"
+          value={`£${metrics.outstandingReimbursements.toFixed(2)}`}
+          icon={Clock}
+          highlight={metrics.outstandingReimbursements > 0}
+        />
+        <MetricCard
+          label="Total Expenses Advanced"
+          value={`£${metrics.totalExpensesAdvanced.toFixed(2)}`}
+          icon={PoundSterling}
+        />
+      </div>
+
+      {/* Recent Jobs */}
+      <div className="bg-white rounded-lg shadow p-6">
+        <h2 className="text-lg font-semibold mb-4">Recent Jobs</h2>
+        {data.recentJobs.length === 0 ? (
+          <p className="text-gray-500">No jobs yet</p>
+        ) : (
+          <div className="space-y-3">
+            {data.recentJobs.map((job) => (
+              <div
+                key={job.id}
+                className="flex items-center justify-between p-3 bg-gray-50 rounded-lg"
+              >
+                <div>
+                  <div className="font-medium">{job.jobReference}</div>
+                  <div className="text-sm text-gray-600">{job.store?.name}</div>
+                </div>
+                <div className="text-sm text-gray-600">
+                  {new Date(job.purchaseDate).toLocaleDateString('en-GB')}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Alerts */}
+      {(data.jobsWithOutstandingReimbursements.length > 0 ||
+        data.jobsWithUnpaidServiceFees.length > 0 ||
+        data.jobsWithIncidents.length > 0) && (
+        <div className="bg-white rounded-lg shadow p-6">
+          <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">
+            <AlertCircle className="w-5 h-5 text-orange-500" />
+            Attention Required
+          </h2>
+          <div className="space-y-4">
+            {data.jobsWithOutstandingReimbursements.length > 0 && (
+              <div>
+                <div className="font-medium text-orange-600">
+                  {data.jobsWithOutstandingReimbursements.length} jobs with outstanding reimbursements
+                </div>
+              </div>
+            )}
+            {data.jobsWithUnpaidServiceFees.length > 0 && (
+              <div>
+                <div className="font-medium text-orange-600">
+                  {data.jobsWithUnpaidServiceFees.length} jobs with unpaid service fees
+                </div>
+              </div>
+            )}
+            {data.jobsWithIncidents.length > 0 && (
+              <div>
+                <div className="font-medium text-orange-600">
+                  {data.jobsWithIncidents.length} jobs with incidents
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MetricCard({
+  label,
+  value,
+  icon: Icon,
+  highlight,
+}: {
+  label: string;
+  value: string | number;
+  icon: any;
+  highlight?: boolean;
+}) {
+  return (
+    <div
+      className={`bg-white rounded-lg shadow p-6 ${
+        highlight ? 'border-2 border-orange-500' : ''
+      }`}
+    >
+      <div className="flex items-center gap-3 mb-2">
+        <Icon className={`w-5 h-5 ${highlight ? 'text-orange-500' : 'text-gray-600'}`} />
+        <span className="text-sm text-gray-600">{label}</span>
+      </div>
+      <div className="text-2xl font-bold text-gray-900">{value}</div>
+    </div>
+  );
+}
