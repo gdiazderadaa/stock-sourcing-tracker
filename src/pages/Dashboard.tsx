@@ -15,8 +15,10 @@ export default function Dashboard() {
     try {
       const result = await api.dashboard.get();
       setData(result);
-    } catch (error) {
+    } catch (error: any) {
       console.error('Failed to load dashboard:', error);
+      console.error('Error message:', error?.message);
+      console.error('Error details:', error);
     } finally {
       setLoading(false);
     }

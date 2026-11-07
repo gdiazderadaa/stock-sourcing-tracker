@@ -1,8 +1,10 @@
-import { prisma } from '../api-lib/prisma';
-import { getSessionFromRequest } from '../api-lib/auth';
+import { prisma } from '../../api-lib/prisma';
+import { getSessionFromRequest } from '../../api-lib/auth';
 
 export default async function handler(req: any, res: any) {
+  console.log('Dashboard request received');
   const user = await getSessionFromRequest(req);
+  console.log('User from session:', user);
   if (!user) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
@@ -12,6 +14,7 @@ export default async function handler(req: any, res: any) {
   }
 
   try {
+    console.log('Fetching dashboard data...');
     const { startDate, endDate } = req.query;
 
     const dateFilter: any = {};
@@ -33,6 +36,8 @@ export default async function handler(req: any, res: any) {
         servicePayments: true,
       },
     });
+
+    console.log('Jobs fetched:', jobs.length);
 
     // Calculate metrics
     const totalJobs = jobs.length;
@@ -114,14 +119,16 @@ export default async function handler(req: any, res: any) {
     // Monthly activity summary
     const monthlyActivity = await prisma.$queryRaw`
       SELECT
-        DATE_TRUNC('month', "purchase_date") as month,
+        DATE_TRUNC('month', "purchaseDate") as month,
         COUNT(*) as job_count,
-        SUM("pairs_count") as total_pairs
-      FROM "jobs"
-      WHERE "purchase_date" >= NOW() - INTERVAL '12 months'
-      GROUP BY DATE_TRUNC('month', "purchase_date")
+        SUM("pairsCount") as total_pairs
+      FROM "Job"
+      WHERE "purchaseDate" >= NOW() - INTERVAL '12 months'
+      GROUP BY DATE_TRUNC('month', "purchaseDate")
       ORDER BY month DESC
     `;
+
+    console.log('Dashboard data calculated successfully');
 
     return res.status(200).json({
       metrics: {

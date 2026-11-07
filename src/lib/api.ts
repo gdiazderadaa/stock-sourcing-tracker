@@ -2,16 +2,35 @@ const API_BASE = '/api';
 
 export async function fetchAPI(endpoint: string, options?: RequestInit) {
   const url = `${API_BASE}${endpoint}`;
+
+  // Add session token from localStorage if available
+  const token = localStorage.getItem('session_token');
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...options?.headers,
+  };
+
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+
+  console.log(`Fetching ${url} with token:`, !!token);
+
   const response = await fetch(url, {
     ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...options?.headers,
-    },
+    headers,
   });
 
+  console.log(`Response status: ${response.status}`);
+
   if (!response.ok) {
-    const error = await response.json();
+    let error;
+    try {
+      error = await response.json();
+    } catch {
+      error = { error: 'API request failed' };
+    }
+    console.error('API Error:', error);
     throw new Error(error.error || 'API request failed');
   }
 
@@ -29,6 +48,8 @@ export const api = {
       fetchAPI('/auth?action=logout', {
         method: 'POST',
       }),
+    check: () =>
+      fetchAPI('/auth?action=check'),
   },
   jobs: {
     list: (params?: { status?: string; search?: string; startDate?: string; endDate?: string }) => {

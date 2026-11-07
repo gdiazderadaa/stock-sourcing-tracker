@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
+import { useAuth } from '../contexts/AuthContext';
 
 export default function Login() {
   const navigate = useNavigate();
+  const { login } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -15,7 +17,8 @@ export default function Login() {
     setError('');
 
     try {
-      await api.auth.login(email, password);
+      const response = await api.auth.login(email, password);
+      login(response.token);
       navigate('/');
     } catch (error: any) {
       setError(error.message || 'Login failed');

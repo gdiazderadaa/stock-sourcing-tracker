@@ -7,34 +7,12 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-model User {
-  id           String    @id @default(cuid())
-  email        String    @unique
-  passwordHash String
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
-
-  sessions Session[]
-}
-
-model Session {
-  id        String   @id @default(cuid())
-  userId    String
-  tokenHash String   @unique
-  expiresAt DateTime
-  createdAt DateTime @default(now())
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId])
-}
-
 model Settings {
-  id               String   @id @default(cuid())
+  id                String   @id @default(cuid())
   defaultServiceFee Decimal  @db.Decimal(10, 2)
-  currency         String   @default("GBP")
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  currency          String   @default("GBP")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 }
 
 model Store {
@@ -43,8 +21,7 @@ model Store {
   location  String?
   active    Boolean  @default(true)
   createdAt DateTime @default(now())
-
-  jobs Job[]
+  jobs      Job[]
 }
 
 model Courier {
@@ -52,44 +29,110 @@ model Courier {
   name      String
   active    Boolean  @default(true)
   createdAt DateTime @default(now())
-
-  jobs Job[]
+  jobs      Job[]
 }
 
 model Job {
-  id                     String   @id @default(cuid())
-  jobReference           String   @unique
-  purchaseDate           DateTime
-  storeId                String
-  storeLocation          String?
-  pairsCount             Int
-  purchaseIncident       Boolean  @default(false)
-  purchaseIncidentNotes  String?
-  preparationDate        DateTime?
-  boxesCount             Int?
-  shipmentDate           DateTime?
-  courierId              String?
-  trackingNumber         String?
-  shippingCost           Decimal? @db.Decimal(10, 2)
-  shippingIncident       Boolean  @default(false)
-  shippingIncidentNotes  String?
-  shipmentNotes          String?
-  status                 JobStatus @default(PURCHASED)
-  agreedServiceFee       Decimal  @db.Decimal(10, 2)
-  generalNotes           String?
-  createdAt              DateTime @default(now())
-  updatedAt              DateTime @updatedAt
-
-  store              Store                    @relation(fields: [storeId], references: [id])
-  courier            Courier?                 @relation(fields: [courierId], references: [id])
-  expenses           Expense[]
-  giftCards          GiftCard[]
-  servicePayments    ServicePayment[]
+  id                    String           @id @default(cuid())
+  jobReference          String           @unique
+  purchaseDate          DateTime
+  storeId               String
+  storeLocation         String?
+  pairsCount            Int
+  purchaseIncident      Boolean          @default(false)
+  purchaseIncidentNotes String?
+  preparationDate       DateTime?
+  boxesCount            Int?
+  shipmentDate          DateTime?
+  courierId             String?
+  trackingNumber        String?
+  shippingCost          Decimal?         @db.Decimal(10, 2)
+  shippingIncident      Boolean          @default(false)
+  shippingIncidentNotes String?
+  shipmentNotes         String?
+  status                JobStatus        @default(PURCHASED)
+  agreedServiceFee      Decimal          @db.Decimal(10, 2)
+  generalNotes          String?
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+  expenses              Expense[]
+  giftCards             GiftCard[]
+  courier               Courier?         @relation(fields: [courierId], references: [id])
+  store                 Store            @relation(fields: [storeId], references: [id])
+  servicePayments       ServicePayment[]
 
   @@index([storeId])
   @@index([courierId])
   @@index([status])
   @@index([purchaseDate])
+}
+
+model Expense {
+  id                       String                    @id @default(cuid())
+  jobId                    String
+  expenseType              ExpenseType
+  amount                   Decimal                   @db.Decimal(10, 2)
+  paidBy                   PaidBy
+  paymentDate              DateTime?
+  reimbursementStatus      ReimbursementStatus       @default(NOT_REQUIRED)
+  createdAt                DateTime                  @default(now())
+  updatedAt                DateTime                  @updatedAt
+  job                      Job                       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  reimbursementAllocations ReimbursementAllocation[]
+
+  @@index([jobId])
+  @@index([expenseType])
+  @@index([reimbursementStatus])
+}
+
+model GiftCard {
+  id             String   @id @default(cuid())
+  jobId          String
+  amountReceived Decimal  @db.Decimal(10, 2)
+  amountUsed     Decimal  @db.Decimal(10, 2)
+  receivedDate   DateTime
+  notes          String?
+  createdAt      DateTime @default(now())
+  job            Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId])
+}
+
+model ServicePayment {
+  id          String   @id @default(cuid())
+  jobId       String
+  amount      Decimal  @db.Decimal(10, 2)
+  paymentDate DateTime
+  notes       String?
+  createdAt   DateTime @default(now())
+  job         Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId])
+}
+
+model Reimbursement {
+  id            String                    @id @default(cuid())
+  totalAmount   Decimal                   @db.Decimal(10, 2)
+  paymentDate   DateTime
+  paymentMethod String?
+  reference     String?
+  notes         String?
+  createdAt     DateTime                  @default(now())
+  allocations   ReimbursementAllocation[]
+}
+
+model ReimbursementAllocation {
+  id              String        @id @default(cuid())
+  reimbursementId String
+  expenseId       String
+  allocatedAmount Decimal       @db.Decimal(10, 2)
+  createdAt       DateTime      @default(now())
+  expense         Expense       @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  reimbursement   Reimbursement @relation(fields: [reimbursementId], references: [id], onDelete: Cascade)
+
+  @@unique([reimbursementId, expenseId])
+  @@index([reimbursementId])
+  @@index([expenseId])
 }
 
 enum JobStatus {
@@ -98,25 +141,6 @@ enum JobStatus {
   READY_TO_SHIP
   SHIPPED
   COMPLETED
-}
-
-model Expense {
-  id                  String        @id @default(cuid())
-  jobId               String
-  expenseType         ExpenseType
-  amount              Decimal       @db.Decimal(10, 2)
-  paidBy              PaidBy
-  paymentDate         DateTime?
-  reimbursementStatus ReimbursementStatus @default(NOT_REQUIRED)
-  createdAt           DateTime      @default(now())
-  updatedAt           DateTime      @updatedAt
-
-  job                 Job                   @relation(fields: [jobId], references: [id], onDelete: Cascade)
-  reimbursementAllocations ReimbursementAllocation[]
-
-  @@index([jobId])
-  @@index([expenseType])
-  @@index([reimbursementStatus])
 }
 
 enum ExpenseType {
@@ -135,58 +159,4 @@ enum ReimbursementStatus {
   PENDING
   PARTIALLY_REIMBURSED
   FULLY_REIMBURSED
-}
-
-model GiftCard {
-  id            String   @id @default(cuid())
-  jobId         String
-  amountReceived Decimal @db.Decimal(10, 2)
-  amountUsed    Decimal  @db.Decimal(10, 2)
-  receivedDate  DateTime
-  notes         String?
-  createdAt     DateTime @default(now())
-
-  job           Job     @relation(fields: [jobId], references: [id], onDelete: Cascade)
-
-  @@index([jobId])
-}
-
-model ServicePayment {
-  id          String   @id @default(cuid())
-  jobId       String
-  amount      Decimal  @db.Decimal(10, 2)
-  paymentDate DateTime
-  notes       String?
-  createdAt   DateTime @default(now())
-
-  job         Job     @relation(fields: [jobId], references: [id], onDelete: Cascade)
-
-  @@index([jobId])
-}
-
-model Reimbursement {
-  id           String   @id @default(cuid())
-  totalAmount  Decimal  @db.Decimal(10, 2)
-  paymentDate  DateTime
-  paymentMethod String?
-  reference    String?
-  notes        String?
-  createdAt    DateTime @default(now())
-
-  allocations ReimbursementAllocation[]
-}
-
-model ReimbursementAllocation {
-  id              String   @id @default(cuid())
-  reimbursementId String
-  expenseId       String
-  allocatedAmount Decimal  @db.Decimal(10, 2)
-  createdAt       DateTime @default(now())
-
-  reimbursement   Reimbursement @relation(fields: [reimbursementId], references: [id], onDelete: Cascade)
-  expense         Expense       @relation(fields: [expenseId], references: [id], onDelete: Cascade)
-
-  @@unique([reimbursementId, expenseId])
-  @@index([reimbursementId])
-  @@index([expenseId])
 }

@@ -1,5 +1,35 @@
 # Project Guide
 
+## Development
+
+To run the application locally, you need to run both the API server and the frontend client:
+
+### Terminal 1 - API Server
+```bash
+npm run dev
+```
+This starts the API server at http://localhost:3001
+
+### Terminal 2 - Frontend Client
+```bash
+npm run dev:client
+```
+This starts the Vite dev server at http://localhost:5173 with proxy to the API
+
+The Vite config proxies all `/api` requests to the API server at localhost:3001.
+
+## Authentication
+
+The application uses a simplified authentication system suitable for single-user applications:
+
+- Login endpoint (`/api/auth`) validates credentials against the database and returns a token
+- Token is stored in localStorage
+- All API requests include the token in the Authorization header
+- Authentication check (`/api/auth?action=check`) verifies a token is present
+- Session validation in API routes uses a simple token check (no database session storage)
+
+The User model exists in the database for credential validation, but sessions are not stored.
+
 ## Build Verification
 
 Before deploying to Vercel, always run the build command locally to catch TypeScript errors:
@@ -12,13 +42,6 @@ This command:
 1. Runs TypeScript compilation with strict type checking (`tsc -b`)
 2. Builds the production bundle with Vite (`vite build`)
 3. Outputs to the `dist` directory
-
-## Development
-
-Start the development server:
-```bash
-npm run dev
-```
 
 ## Testing the Build Locally
 

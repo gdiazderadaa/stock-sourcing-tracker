@@ -1,8 +1,10 @@
 import { Outlet, Link, useLocation } from 'react-router-dom';
 import { Home, Package, DollarSign, Settings, LogOut } from 'lucide-react';
+import { useAuth } from '../contexts/AuthContext';
 
 export default function Layout() {
   const location = useLocation();
+  const { logout } = useAuth();
 
   const navItems = [
     { path: '/', label: 'Dashboard', icon: Home },
@@ -13,7 +15,8 @@ export default function Layout() {
 
   const handleLogout = async () => {
     try {
-      await fetch('/api/auth/logout', { method: 'POST' });
+      await fetch('/api/auth?action=logout', { method: 'POST' });
+      logout();
       window.location.href = '/login';
     } catch (error) {
       console.error('Logout error:', error);
