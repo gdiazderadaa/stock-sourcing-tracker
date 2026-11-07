@@ -1,8 +1,11 @@
-import { prisma } from '../../api-lib/prisma.js';
-import { getSessionFromRequest } from '../../api-lib/auth.js';
+import { prisma } from '../api-lib/prisma.js';
+import { getSessionFromRequest } from '../api-lib/auth.js';
 
 export default async function handler(req: any, res: any) {
   console.log('Dashboard request received');
+  console.log('Method:', req.method);
+  console.log('Query:', req.query);
+
   const user = await getSessionFromRequest(req);
   console.log('User from session:', user);
   if (!user) {
@@ -17,6 +20,7 @@ export default async function handler(req: any, res: any) {
 
   try {
     console.log('Fetching dashboard data...');
+    console.log('DATABASE_URL set:', !!process.env.DATABASE_URL);
     const { startDate, endDate } = req.query;
 
     const dateFilter: any = {};

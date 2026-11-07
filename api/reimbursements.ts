@@ -1,5 +1,5 @@
-import { prisma } from '../../api-lib/prisma.js';
-import { getSessionFromRequest } from '../../api-lib/auth.js';
+import { prisma } from '../api-lib/prisma.js';
+import { getSessionFromRequest } from '../api-lib/auth.js';
 import { z } from 'zod';
 
 const reimbursementSchema = z.object({
@@ -57,7 +57,7 @@ export default async function handler(req: any, res: any) {
         },
       });
 
-      const expenseMap = new Map(expenses.map(e => [e.id, e]));
+      const expenseMap = new Map(expenses.map((e: any) => [e.id, e]));
 
       for (const allocation of validated.allocations) {
         const expense = expenseMap.get(allocation.expenseId);
@@ -66,11 +66,11 @@ export default async function handler(req: any, res: any) {
         }
 
         const alreadyReimbursed = expense.reimbursementAllocations.reduce(
-          (sum, a) => sum + Number(a.allocatedAmount),
+          (sum: number, a: any) => sum + Number(a.allocatedAmount),
           0
         );
 
-        const outstanding = Number(expense.amount) - alreadyReimbursed;
+        const outstanding = Number((expense as any).amount) - alreadyReimbursed;
 
         if (allocation.allocatedAmount > outstanding) {
           return res.status(400).json({ error: `Allocation for expense ${allocation.expenseId} exceeds outstanding amount` });
@@ -88,7 +88,7 @@ export default async function handler(req: any, res: any) {
       }
 
       // Create reimbursement with allocations in a transaction
-      const reimbursement = await prisma.$transaction(async (tx) => {
+      const reimbursement = await prisma.$transaction(async (tx: any) => {
         const newReimbursement = await tx.reimbursement.create({
           data: {
             totalAmount: validated.totalAmount,
@@ -112,12 +112,12 @@ export default async function handler(req: any, res: any) {
           const expense = expenseMap.get(allocation.expenseId);
           if (expense) {
             const alreadyReimbursed = expense.reimbursementAllocations.reduce(
-              (sum, a) => sum + Number(a.allocatedAmount),
+              (sum: number, a: any) => sum + Number(a.allocatedAmount),
               0
             );
 
             const totalReimbursed = alreadyReimbursed + allocation.allocatedAmount;
-            const expenseAmount = Number(expense.amount);
+            const expenseAmount = Number((expense as any).amount);
 
             let newStatus = 'PENDING';
             if (totalReimbursed >= expenseAmount - 0.01) {

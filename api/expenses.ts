@@ -1,5 +1,5 @@
-import { prisma } from '../../api-lib/prisma.js';
-import { getSessionFromRequest } from '../../api-lib/auth.js';
+import { prisma } from '../api-lib/prisma.js';
+import { getSessionFromRequest } from '../api-lib/auth.js';
 import { z } from 'zod';
 
 const expenseSchema = z.object({

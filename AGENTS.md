@@ -10,29 +10,35 @@ This ensures there are no TypeScript compilation errors before proceeding with f
 
 ## Vercel Deployment
 
-The project uses a consolidated Express app approach for Vercel deployment, similar to rental ledger:
+The project uses individual Vercel serverless functions for each API endpoint:
 
 **Architecture:**
-- `api/app.ts` - Express app that consolidates all API routes
-- `api/index.ts` - Entry point wrapped with `serverless-http` for Vercel
-- Individual handlers in `api/{route}/index.ts` following the same pattern as before
-- `build-api.mjs` - esbuild script to compile the API to CommonJS in `api/index.js`
+- Individual TypeScript files in `api/` directory (e.g., `api/auth.ts`, `api/dashboard.ts`)
+- Each file exports a default handler function
+- Vercel compiles TypeScript automatically and deploys each file as a serverless function
+- Shared utilities in `api-lib/` directory
 
 **Build Process:**
 1. TypeScript compilation with `tsc -b`
-2. API build with esbuild (bundles and compiles to CommonJS in `api/index.js`)
-3. Frontend build with Vite
+2. Frontend build with Vite
 
 **Vercel Configuration:**
-- Single serverless function at `api/index.js` (compiled, auto-detected by Vercel)
-- Output directory: `dist` (for frontend)
 - Build command: `npm run build`
-- Vercel auto-detects `api/index.js` as a serverless function
+- Output directory: `dist`
+- Vercel auto-detects TypeScript files in `api/` as serverless functions
+- No additional configuration needed in vercel.json
 
-**Key Dependencies:**
-- `serverless-http` - Wraps Express app for Vercel compatibility
-- `esbuild` - Fast bundler for compiling the API
-- `express` - Web framework for API routing
+**API Routes:**
+1. `/api/auth` - Authentication (login and logout via query params)
+2. `/api/couriers` - Courier management
+3. `/api/dashboard` - Dashboard metrics
+4. `/api/expenses` - Expense management (GET/PUT via query params for individual expenses)
+5. `/api/gift-cards` - Gift card management
+6. `/api/jobs` - Job management (GET/PUT/DELETE via query params for individual jobs)
+7. `/api/reimbursements` - Reimbursement management
+8. `/api/service-payments` - Service payment management
+9. `/api/settings` - Settings management
+10. `/api/stores` - Store management
 
 ## Development
 
