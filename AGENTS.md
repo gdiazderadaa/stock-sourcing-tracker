@@ -19,14 +19,15 @@ The project uses individual Vercel serverless functions for each API endpoint:
 - Shared utilities in `api-lib/` directory
 
 **Build Process:**
-1. TypeScript compilation with `tsc -b`
-2. Frontend build with Vite
+1. `npx prisma generate` - Regenerates Prisma Client (required for Vercel)
+2. TypeScript compilation with `tsc -b`
+3. Frontend build with Vite
 
 **Vercel Configuration:**
-- Build command: `npm run build`
+- Build command: `npx prisma generate && npm run build`
 - Output directory: `dist`
 - Vercel auto-detects TypeScript files in `api/` as serverless functions
-- No additional configuration needed in vercel.json
+- `prisma generate` in build command ensures Prisma Client is regenerated despite Vercel's dependency caching
 
 **API Routes:**
 1. `/api/auth` - Authentication (login and logout via query params)
