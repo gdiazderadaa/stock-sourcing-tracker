@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../lib/api';
-import { Job, Store, Courier } from '../types';
-import { Plus, Search, Filter, MoreVertical } from 'lucide-react';
+import type { Job } from '../types';
+import { Plus, Search, Filter } from 'lucide-react';
 
 export default function Jobs() {
   const [jobs, setJobs] = useState<Job[]>([]);
-  const [stores, setStores] = useState<Store[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -17,12 +16,8 @@ export default function Jobs() {
 
   const loadData = async () => {
     try {
-      const [jobsData, storesData] = await Promise.all([
-        api.jobs.list({ search, status: statusFilter }),
-        api.stores.list(),
-      ]);
+      const jobsData = await api.jobs.list({ search, status: statusFilter });
       setJobs(jobsData);
-      setStores(storesData);
     } catch (error) {
       console.error('Failed to load jobs:', error);
     } finally {

@@ -1,10 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
-import { Settings } from '../types';
-import { Save, Plus, Trash2 } from 'lucide-react';
+import { Save, Plus } from 'lucide-react';
 
 export default function SettingsPage() {
-  const [settings, setSettings] = useState<Settings | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -23,7 +21,6 @@ export default function SettingsPage() {
   const loadSettings = async () => {
     try {
       const data = await api.settings.get();
-      setSettings(data);
       setFormData({
         defaultServiceFee: Number(data.defaultServiceFee),
         currency: data.currency,

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
-import { Reimbursement, Job, Expense } from '../types';
-import { Plus, PoundSterling } from 'lucide-react';
+import type { Reimbursement, Job, Expense } from '../types';
+import { Plus } from 'lucide-react';
 
 export default function Financial() {
   const [reimbursements, setReimbursements] = useState<Reimbursement[]>([]);
@@ -244,7 +244,7 @@ export default function Financial() {
                           className="text-sm text-gray-600 flex justify-between"
                         >
                           <span>
-                            {allocation.expense?.job?.jobReference} - {allocation.expense?.expenseType}
+                            {allocation.expenseId}
                           </span>
                           <span>£{Number(allocation.allocatedAmount).toFixed(2)}</span>
                         </div>

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { api } from '../lib/api';
-import { Job, Expense, GiftCard, ServicePayment } from '../types';
-import { ArrowLeft, Edit, Trash2, Plus, PoundSterling } from 'lucide-react';
+import type { Job } from '../types';
+import { ArrowLeft, Edit, Trash2, Plus } from 'lucide-react';
 
 export default function JobDetail() {
   const { id } = useParams();

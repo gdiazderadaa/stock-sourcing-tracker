@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api } from '../lib/api';
-import { Job, Store, Courier, Settings } from '../types';
+import type { Store } from '../types';
+import type { Courier } from '../types';
 import { ArrowLeft, Save } from 'lucide-react';
 
 export default function JobForm() {
@@ -9,10 +10,8 @@ export default function JobForm() {
   const navigate = useNavigate();
   const isEdit = !!id;
 
-  const [job, setJob] = useState<Job | null>(null);
   const [stores, setStores] = useState<Store[]>([]);
   const [couriers, setCouriers] = useState<Courier[]>([]);
-  const [settings, setSettings] = useState<Settings | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -43,19 +42,16 @@ export default function JobForm() {
 
   const loadData = async () => {
     try {
-      const [storesData, couriersData, settingsData] = await Promise.all([
+      const [storesData, couriersData] = await Promise.all([
         api.stores.list(),
         api.couriers.list(),
-        api.settings.get(),
       ]);
 
       setStores(storesData);
       setCouriers(couriersData);
-      setSettings(settingsData);
 
       if (isEdit && id) {
         const jobData = await api.jobs.get(id);
-        setJob(jobData);
         setFormData({
           purchaseDate: new Date(jobData.purchaseDate).toISOString().split('T')[0],
           storeId: jobData.storeId,
@@ -80,7 +76,8 @@ export default function JobForm() {
           agreedServiceFee: Number(jobData.agreedServiceFee),
           generalNotes: jobData.generalNotes || '',
         });
-      } else if (settingsData) {
+      } else {
+        const settingsData = await api.settings.get();
         setFormData((prev) => ({
           ...prev,
           agreedServiceFee: Number(settingsData.defaultServiceFee),

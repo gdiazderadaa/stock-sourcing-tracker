@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
-import { DashboardData } from '../types';
-import { PoundSterling, Package, Truck, CheckCircle, AlertCircle, Clock } from 'lucide-react';
+import type { DashboardData } from '../types';
+import { Package, Truck, CheckCircle, AlertCircle, Clock, PoundSterling } from 'lucide-react';
 
 export default function Dashboard() {
   const [data, setData] = useState<DashboardData | null>(null);
