@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 
-export default async function handler(req: any, res: any) {
+async function handler(req: any, res: any) {
   const { action } = req.query;
 
   // Check authentication status
@@ -50,3 +50,5 @@ export default async function handler(req: any, res: any) {
     return res.status(500).json({ error: 'Internal server error' });
   }
 }
+
+export default handler;

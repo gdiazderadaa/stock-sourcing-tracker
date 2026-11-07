@@ -21,7 +21,7 @@ const handlers: Record<string, any> = {};
 
 async function loadHandlers() {
   for (const route of apiRoutes) {
-    const modulePath = pathToFileURL(`./api${route}/index.ts`).href;
+    const modulePath = pathToFileURL(`./api${route}.ts`).href;
     console.log(`Loading route: ${route}`);
     handlers[route] = (await import(modulePath)).default;
     console.log(`Handler loaded for: ${route}`);

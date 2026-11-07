@@ -1,5 +1,5 @@
-import { prisma } from '../../api-lib/prisma.js';
-import { getSessionFromRequest } from '../../api-lib/auth.js';
+import { prisma } from '../api-lib/prisma.js';
+import { getSessionFromRequest } from '../api-lib/auth.js';
 
 export default async function handler(req: any, res: any) {
   console.log('Dashboard request received');
@@ -116,17 +116,46 @@ export default async function handler(req: any, res: any) {
       job => job.purchaseIncident || job.shippingIncident
     );
 
-    // Monthly activity summary
-    const monthlyActivity = await prisma.$queryRaw`
-      SELECT
-        DATE_TRUNC('month', "purchaseDate") as month,
-        COUNT(*) as job_count,
-        SUM("pairsCount") as total_pairs
-      FROM "Job"
-      WHERE "purchaseDate" >= NOW() - INTERVAL '12 months'
-      GROUP BY DATE_TRUNC('month', "purchaseDate")
-      ORDER BY month DESC
-    `;
+    // Monthly activity summary - calculated programmatically
+    const twelveMonthsAgo = new Date();
+    twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 12);
+
+    const jobsLast12Months = await prisma.job.findMany({
+      where: {
+        purchaseDate: {
+          gte: twelveMonthsAgo,
+        },
+      },
+      select: {
+        purchaseDate: true,
+        pairsCount: true,
+      },
+    });
+
+    const monthlyActivityMap = new Map<string, { job_count: number; total_pairs: number }>();
+
+    for (const job of jobsLast12Months) {
+      const monthKey = new Date(job.purchaseDate);
+      monthKey.setDate(1); // Set to first day of month
+      monthKey.setHours(0, 0, 0, 0);
+      const monthString = monthKey.toISOString();
+
+      if (!monthlyActivityMap.has(monthString)) {
+        monthlyActivityMap.set(monthString, { job_count: 0, total_pairs: 0 });
+      }
+
+      const monthData = monthlyActivityMap.get(monthString)!;
+      monthData.job_count += 1;
+      monthData.total_pairs += job.pairsCount;
+    }
+
+    const monthlyActivity = Array.from(monthlyActivityMap.entries())
+      .map(([month, data]) => ({
+        month,
+        job_count: data.job_count,
+        total_pairs: data.total_pairs,
+      }))
+      .sort((a, b) => new Date(b.month).getTime() - new Date(a.month).getTime());
 
     console.log('Dashboard data calculated successfully');
 

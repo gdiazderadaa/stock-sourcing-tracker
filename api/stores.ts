@@ -1,9 +1,10 @@
-import { prisma } from '../../api-lib/prisma.js';
-import { getSessionFromRequest } from '../../api-lib/auth.js';
+import { prisma } from '../api-lib/prisma.js';
+import { getSessionFromRequest } from '../api-lib/auth.js';
 import { z } from 'zod';
 
-const courierSchema = z.object({
+const storeSchema = z.object({
   name: z.string().min(1),
+  location: z.string().optional(),
   active: z.boolean().default(true),
 });
 
@@ -15,29 +16,29 @@ export default async function handler(req: any, res: any) {
 
   if (req.method === 'GET') {
     try {
-      const couriers = await prisma.courier.findMany({
+      const stores = await prisma.store.findMany({
         where: { active: true },
         orderBy: { name: 'asc' },
       });
 
-      return res.status(200).json(couriers);
+      return res.status(200).json(stores);
     } catch (error) {
-      console.error('Get couriers error:', error);
+      console.error('Get stores error:', error);
       return res.status(500).json({ error: 'Internal server error' });
     }
   }
 
   if (req.method === 'POST') {
     try {
-      const validated = courierSchema.parse(req.body);
+      const validated = storeSchema.parse(req.body);
 
-      const courier = await prisma.courier.create({
+      const store = await prisma.store.create({
         data: validated,
       });
 
-      return res.status(201).json(courier);
+      return res.status(201).json(store);
     } catch (error) {
-      console.error('Create courier error:', error);
+      console.error('Create store error:', error);
       if (error instanceof z.ZodError) {
         return res.status(400).json({ error: 'Validation error', details: error.issues });
       }
