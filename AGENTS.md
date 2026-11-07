@@ -1,5 +1,13 @@
 # Project Guide
 
+## Important Guidelines
+
+**After any code change, verify the build passes:**
+```bash
+npm run build
+```
+This ensures there are no TypeScript compilation errors before proceeding with further changes.
+
 ## Development
 
 To run the application locally, you need to run both the API server and the frontend client:

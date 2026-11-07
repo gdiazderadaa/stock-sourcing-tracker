@@ -1,5 +1,5 @@
-import { prisma } from '../../api-lib/prisma';
-import { getSessionFromRequest } from '../../api-lib/auth';
+import { prisma } from '../../api-lib/prisma.js';
+import { getSessionFromRequest } from '../../api-lib/auth.js';
 import { z } from 'zod';
 
 const jobSchema = z.object({
@@ -113,7 +113,7 @@ export default async function handler(req: any, res: any) {
       } catch (error) {
         console.error('Update job error:', error);
         if (error instanceof z.ZodError) {
-          return res.status(400).json({ error: 'Validation error', details: error.errors });
+          return res.status(400).json({ error: 'Validation error', details: error.issues });
         }
         return res.status(500).json({ error: 'Internal server error' });
       }
@@ -215,7 +215,7 @@ export default async function handler(req: any, res: any) {
     } catch (error) {
       console.error('Create job error:', error);
       if (error instanceof z.ZodError) {
-        return res.status(400).json({ error: 'Validation error', details: error.errors });
+        return res.status(400).json({ error: 'Validation error', details: error.issues });
       }
       return res.status(500).json({ error: 'Internal server error' });
     }

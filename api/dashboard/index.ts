@@ -1,5 +1,5 @@
-import { prisma } from '../../api-lib/prisma';
-import { getSessionFromRequest } from '../../api-lib/auth';
+import { prisma } from '../../api-lib/prisma.js';
+import { getSessionFromRequest } from '../../api-lib/auth.js';
 
 export default async function handler(req: any, res: any) {
   console.log('Dashboard request received');
