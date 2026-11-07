@@ -3,22 +3,9 @@
   "outputDirectory": "dist",
   "installCommand": "npm install",
   "framework": null,
-  "rewrites": [
-    {
-      "source": "/api/jobs/:id",
-      "destination": "/api/jobs.ts?id=:id"
-    },
-    {
-      "source": "/api/expenses/:id",
-      "destination": "/api/expenses.ts?id=:id"
-    },
-    {
-      "source": "/api/:path*",
-      "destination": "/api/:path.ts"
-    },
-    {
-      "source": "/(.*)",
-      "destination": "/index.html"
+  "functions": {
+    "api/index.js": {
+      "runtime": "nodejs20.x"
     }
-  ]
+  }
 }

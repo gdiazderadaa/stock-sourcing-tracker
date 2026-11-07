@@ -8,6 +8,32 @@ npm run build
 ```
 This ensures there are no TypeScript compilation errors before proceeding with further changes.
 
+## Vercel Deployment
+
+The project uses a consolidated Express app approach for Vercel deployment, similar to rental ledger:
+
+**Architecture:**
+- `api/app.ts` - Express app that consolidates all API routes
+- `api/index.ts` - Entry point wrapped with `serverless-http` for Vercel
+- Individual handlers in `api/{route}/index.ts` following the same pattern as before
+- `build-api.js` - esbuild script to compile the API to CommonJS in `dist/api/index.js`
+
+**Build Process:**
+1. TypeScript compilation with `tsc -b`
+2. API build with esbuild (bundles and compiles to CommonJS)
+3. Frontend build with Vite
+
+**Vercel Configuration:**
+- Single serverless function at `api/index.js` (compiled, not TypeScript)
+- Runtime: nodejs20.x
+- Output directory: `dist`
+- Build command: `npm run build`
+
+**Key Dependencies:**
+- `serverless-http` - Wraps Express app for Vercel compatibility
+- `esbuild` - Fast bundler for compiling the API
+- `express` - Web framework for API routing
+
 ## Development
 
 To run the application locally, you need to run both the API server and the frontend client:
@@ -77,12 +103,12 @@ import { ArrowLeft, Save } from 'lucide-react';
 The `vercel.json` file configures:
 - Build command: `npm run build`
 - Output directory: `dist`
-- SPA routing with rewrites for API routes
-- Consolidated API routes to stay within Hobby plan limits (max 12 serverless functions)
+- Single serverless function at `api/index.js` (consolidated Express app)
+- Runtime: nodejs20.x
 
-### Serverless Functions (10 total, within Hobby limit)
+### API Routes
 
-The following Vercel serverless functions are deployed:
+All API routes are handled by the single Express app in `api/app.ts`:
 1. `/api/auth` - Authentication (login and logout via query params)
 2. `/api/couriers` - Courier management
 3. `/api/dashboard` - Dashboard metrics
@@ -93,13 +119,5 @@ The following Vercel serverless functions are deployed:
 8. `/api/service-payments` - Service payment management
 9. `/api/settings` - Settings management
 10. `/api/stores` - Store management
-
-### Route Consolidation
-
-To stay within the 12-function Hobby limit, routes are consolidated:
-- `/api/auth/login` and `/api/auth/logout` → handled by `/api/auth` (logout via `?action=logout`)
-- `/api/jobs/:id` → handled by `/api/jobs?id=:id`
-- `/api/expenses/:id` → handled by `/api/expenses?id=:id`
-- Helper library files moved from `api/lib/` to `api-lib/` to avoid being detected as functions
 
 The local build command matches the Vercel build command exactly, ensuring that any build error caught locally will also be caught in Vercel.

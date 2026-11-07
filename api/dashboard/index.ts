@@ -1,16 +1,18 @@
-import { prisma } from '../api-lib/prisma.js';
-import { getSessionFromRequest } from '../api-lib/auth.js';
+import { prisma } from '../../api-lib/prisma.js';
+import { getSessionFromRequest } from '../../api-lib/auth.js';
 
 export default async function handler(req: any, res: any) {
   console.log('Dashboard request received');
   const user = await getSessionFromRequest(req);
   console.log('User from session:', user);
   if (!user) {
-    return res.status(401).json({ error: 'Unauthorized' });
+    res.status(401).json({ error: 'Unauthorized' });
+    return;
   }
 
   if (req.method !== 'GET') {
-    return res.status(405).json({ error: 'Method not allowed' });
+    res.status(405).json({ error: 'Method not allowed' });
+    return;
   }
 
   try {
@@ -159,7 +161,7 @@ export default async function handler(req: any, res: any) {
 
     console.log('Dashboard data calculated successfully');
 
-    return res.status(200).json({
+    res.status(200).json({
       metrics: {
         totalJobs,
         completedJobs,
@@ -180,6 +182,6 @@ export default async function handler(req: any, res: any) {
     });
   } catch (error) {
     console.error('Get dashboard error:', error);
-    return res.status(500).json({ error: 'Internal server error' });
+    res.status(500).json({ error: 'Internal server error' });
   }
 }
