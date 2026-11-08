@@ -10,7 +10,6 @@ datasource db {
 model Settings {
   id                String   @id @default(cuid())
   defaultServiceFee Decimal  @db.Decimal(10, 2)
-  currency          String   @default("GBP")
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 }
@@ -18,7 +17,6 @@ model Settings {
 model Store {
   id        String   @id @default(cuid())
   name      String
-  location  String?
   active    Boolean  @default(true)
   createdAt DateTime @default(now())
   jobs      Job[]

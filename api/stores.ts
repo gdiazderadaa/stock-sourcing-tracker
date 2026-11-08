@@ -4,7 +4,6 @@ import { z } from 'zod';
 
 const storeSchema = z.object({
   name: z.string().min(1),
-  location: z.string().optional(),
   active: z.boolean().default(true),
 });
 
@@ -42,6 +41,49 @@ export default async function handler(req: any, res: any) {
       if (error instanceof z.ZodError) {
         return res.status(400).json({ error: 'Validation error', details: error.issues });
       }
+      return res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+
+  if (req.method === 'PUT') {
+    try {
+      const { id } = req.query;
+      if (!id || typeof id !== 'string') {
+        return res.status(400).json({ error: 'Store ID is required' });
+      }
+
+      const validated = storeSchema.parse(req.body);
+
+      const store = await prisma.store.update({
+        where: { id },
+        data: validated,
+      });
+
+      return res.status(200).json(store);
+    } catch (error) {
+      console.error('Update store error:', error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: 'Validation error', details: error.issues });
+      }
+      return res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+
+  if (req.method === 'DELETE') {
+    try {
+      const { id } = req.query;
+      if (!id || typeof id !== 'string') {
+        return res.status(400).json({ error: 'Store ID is required' });
+      }
+
+      await prisma.store.update({
+        where: { id },
+        data: { active: false },
+      });
+
+      return res.status(200).json({ success: true });
+    } catch (error) {
+      console.error('Delete store error:', error);
       return res.status(500).json({ error: 'Internal server error' });
     }
   }

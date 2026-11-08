@@ -97,6 +97,15 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(data),
       }),
+    update: (id: string, data: any) =>
+      fetchAPI(`/stores?id=${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+    delete: (id: string) =>
+      fetchAPI(`/stores?id=${id}`, {
+        method: 'DELETE',
+      }),
   },
   couriers: {
     list: () => fetchAPI('/couriers'),
@@ -104,6 +113,15 @@ export const api = {
       fetchAPI('/couriers', {
         method: 'POST',
         body: JSON.stringify(data),
+      }),
+    update: (id: string, data: any) =>
+      fetchAPI(`/couriers?id=${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(data),
+      }),
+    delete: (id: string) =>
+      fetchAPI(`/couriers?id=${id}`, {
+        method: 'DELETE',
       }),
   },
   expenses: {

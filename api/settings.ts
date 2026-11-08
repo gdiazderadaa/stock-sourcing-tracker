@@ -4,7 +4,6 @@ import { z } from 'zod';
 
 const settingsSchema = z.object({
   defaultServiceFee: z.number().positive(),
-  currency: z.string().default('GBP'),
 });
 
 export default async function handler(req: any, res: any) {
@@ -21,7 +20,6 @@ export default async function handler(req: any, res: any) {
         settings = await prisma.settings.create({
           data: {
             defaultServiceFee: 10,
-            currency: 'GBP',
           },
         });
       }

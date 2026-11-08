@@ -45,5 +45,48 @@ export default async function handler(req: any, res: any) {
     }
   }
 
+  if (req.method === 'PUT') {
+    try {
+      const { id } = req.query;
+      if (!id || typeof id !== 'string') {
+        return res.status(400).json({ error: 'Courier ID is required' });
+      }
+
+      const validated = courierSchema.parse(req.body);
+
+      const courier = await prisma.courier.update({
+        where: { id },
+        data: validated,
+      });
+
+      return res.status(200).json(courier);
+    } catch (error) {
+      console.error('Update courier error:', error);
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ error: 'Validation error', details: error.issues });
+      }
+      return res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+
+  if (req.method === 'DELETE') {
+    try {
+      const { id } = req.query;
+      if (!id || typeof id !== 'string') {
+        return res.status(400).json({ error: 'Courier ID is required' });
+      }
+
+      await prisma.courier.update({
+        where: { id },
+        data: { active: false },
+      });
+
+      return res.status(200).json({ success: true });
+    } catch (error) {
+      console.error('Delete courier error:', error);
+      return res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+
   return res.status(405).json({ error: 'Method not allowed' });
 }
