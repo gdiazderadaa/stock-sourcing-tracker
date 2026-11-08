@@ -38,8 +38,6 @@ model Job {
   purchaseDate          DateTime
   storeId               String
   pairsCount            Int
-  purchaseAmount        Decimal?         @db.Decimal(10, 2)
-  purchasePaidBy        PaidBy?
   purchaseIncident      Boolean          @default(false)
   purchaseIncidentNotes String?
   preparationDate       DateTime?
@@ -48,7 +46,6 @@ model Job {
   courierId             String?
   trackingNumber        String?
   shippingCost          Decimal?         @db.Decimal(10, 2)
-  shippingPaidBy        PaidBy?
   shippingIncident      Boolean          @default(false)
   shippingIncidentNotes String?
   shipmentNotes         String?
@@ -57,6 +54,9 @@ model Job {
   generalNotes          String?
   createdAt             DateTime         @default(now())
   updatedAt             DateTime         @updatedAt
+  purchaseAmount        Decimal?         @db.Decimal(10, 2)
+  purchasePaidBy        PaidBy?
+  shippingPaidBy        PaidBy?
   expenses              Expense[]
   giftCards             GiftCard[]
   courier               Courier?         @relation(fields: [courierId], references: [id])

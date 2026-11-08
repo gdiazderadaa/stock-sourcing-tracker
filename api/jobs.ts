@@ -247,14 +247,43 @@ export default async function handler(req: any, res: any) {
         include: {
           store: true,
           courier: true,
-          expenses: true,
+          expenses: {
+            include: {
+              reimbursementAllocations: true,
+            },
+          },
           giftCards: true,
           servicePayments: true,
         },
         orderBy: { purchaseDate: 'desc' },
       });
 
-      return res.status(200).json(jobs);
+      // Calculate payment and reimbursement amounts for each job
+      const jobsWithStatus = jobs.map((job: any) => {
+        // Calculate total service payments received
+        const totalServicePayments = job.servicePayments ? job.servicePayments.reduce((sum: number, sp: any) => sum + Number(sp.amount), 0) : 0;
+
+        // Calculate total reimbursements received
+        const agentExpenses = job.expenses ? job.expenses.filter((e: any) => e.paidBy === 'AGENT') : [];
+        let totalReimbursements = 0;
+        if (agentExpenses.length > 0) {
+          agentExpenses.forEach((expense: any) => {
+            if (expense.reimbursementAllocations && expense.reimbursementAllocations.length > 0) {
+              expense.reimbursementAllocations.forEach((allocation: any) => {
+                totalReimbursements += Number(allocation.allocatedAmount);
+              });
+            }
+          });
+        }
+
+        return {
+          ...job,
+          totalServicePayments,
+          totalReimbursements,
+        };
+      });
+
+      return res.status(200).json(jobsWithStatus);
     } catch (error) {
       console.error('Get jobs error:', error);
       return res.status(500).json({ error: 'Internal server error' });

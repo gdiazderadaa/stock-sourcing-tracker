@@ -100,6 +100,8 @@ export interface Job {
   expenses?: Expense[];
   giftCards?: GiftCard[];
   servicePayments?: ServicePayment[];
+  totalServicePayments?: number;
+  totalReimbursements?: number;
 }
 
 export interface Settings {
