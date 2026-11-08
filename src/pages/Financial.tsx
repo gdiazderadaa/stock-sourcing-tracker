@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
-import type { Reimbursement, Job, Expense } from '../types';
+import type { Reimbursement } from '../types';
+import type { Job } from '../types';
+import type { Expense } from '../types';
 import { Plus } from 'lucide-react';
 
 export default function Financial() {
@@ -8,6 +10,8 @@ export default function Financial() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(true);
   const [showAddReimbursement, setShowAddReimbursement] = useState(false);
+  const [selectedExpenses, setSelectedExpenses] = useState<Set<string>>(new Set());
+  const [allocationAmounts, setAllocationAmounts] = useState<Record<string, number>>({});
 
   useEffect(() => {
     loadData();
@@ -28,7 +32,39 @@ export default function Financial() {
     }
   };
 
-  const handleAddReimbursement = async (e: React.FormEvent) => {
+  const handleExpenseSelection = (expenseId: string, outstanding: number) => {
+    setSelectedExpenses((prev) => {
+      const newSet = new Set(prev);
+      if (newSet.has(expenseId)) {
+        newSet.delete(expenseId);
+        setAllocationAmounts((prev) => {
+          const newAmounts = { ...prev };
+          delete newAmounts[expenseId];
+          return newAmounts;
+        });
+      } else {
+        newSet.add(expenseId);
+        setAllocationAmounts((prev) => ({
+          ...prev,
+          [expenseId]: outstanding,
+        }));
+      }
+      return newSet;
+    });
+  };
+
+  const handleAllocationAmountChange = (expenseId: string, amount: number) => {
+    setAllocationAmounts((prev) => ({
+      ...prev,
+      [expenseId]: amount,
+    }));
+  };
+
+  const getTotalAllocated = () => {
+    return Object.values(allocationAmounts).reduce((sum, amount) => sum + amount, 0);
+  };
+
+  const handleConfirmReimbursement = async (e: React.FormEvent) => {
     e.preventDefault();
     const form = e.target as HTMLFormElement;
     const formData = new FormData(form);
@@ -39,53 +75,10 @@ export default function Financial() {
     const reference = formData.get('reference') as string;
     const notes = formData.get('notes') as string;
 
-    // Get all agent-funded expenses with outstanding balances
-    const outstandingExpenses: Array<{ id: string; job: Job; expense: Expense; outstanding: number }> = [];
-
-    for (const job of jobs) {
-      if (job.expenses) {
-        for (const expense of job.expenses) {
-          if (expense.paidBy === 'AGENT') {
-            const alreadyReimbursed = expense.reimbursementAllocations?.reduce(
-              (sum, a) => sum + Number(a.allocatedAmount),
-              0
-            ) || 0;
-            const outstanding = Number(expense.amount) - alreadyReimbursed;
-            if (outstanding > 0.01) {
-              outstandingExpenses.push({
-                id: expense.id,
-                job,
-                expense,
-                outstanding,
-              });
-            }
-          }
-        }
-      }
-    }
-
-    if (outstandingExpenses.length === 0) {
-      alert('No outstanding expenses to reimburse');
-      return;
-    }
-
-    // Simple allocation dialog - in production, this should be a proper UI
-    const allocationsText = prompt(
-      'Enter allocations as "expenseId:amount" pairs, separated by commas\n\nAvailable expenses:\n' +
-        outstandingExpenses
-          .map(
-            (e) =>
-              `${e.expense.id}: ${e.job.jobReference} - £${e.outstanding.toFixed(2)}`
-          )
-          .join('\n')
-    );
-
-    if (!allocationsText) return;
-
-    const allocations = allocationsText.split(',').map((part) => {
-      const [expenseId, amount] = part.trim().split(':');
-      return { expenseId, allocatedAmount: Number(amount) };
-    });
+    const allocations = Array.from(selectedExpenses).map((expenseId) => ({
+      expenseId,
+      allocatedAmount: allocationAmounts[expenseId] || 0,
+    }));
 
     try {
       await api.reimbursements.create({
@@ -97,6 +90,8 @@ export default function Financial() {
         allocations,
       });
       setShowAddReimbursement(false);
+      setSelectedExpenses(new Set());
+      setAllocationAmounts({});
       loadData();
     } catch (error) {
       console.error('Failed to create reimbursement:', error);
@@ -106,6 +101,31 @@ export default function Financial() {
 
   if (loading) {
     return <div className="text-center py-12">Loading...</div>;
+  }
+
+  // Get all agent-funded expenses with outstanding balances
+  const outstandingExpenses: Array<{ id: string; job: Job; expense: Expense; outstanding: number }> = [];
+
+  for (const job of jobs) {
+    if (job.expenses) {
+      for (const expense of job.expenses) {
+        if (expense.paidBy === 'AGENT') {
+          const alreadyReimbursed = expense.reimbursementAllocations?.reduce(
+            (sum, a) => sum + Number(a.allocatedAmount),
+            0
+          ) || 0;
+          const outstanding = Number(expense.amount) - alreadyReimbursed;
+          if (outstanding > 0.01) {
+            outstandingExpenses.push({
+              id: expense.id,
+              job,
+              expense,
+              outstanding,
+            });
+          }
+        }
+      }
+    }
   }
 
   return (
@@ -124,55 +144,57 @@ export default function Financial() {
       {/* Add Reimbursement Modal */}
       {showAddReimbursement && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg shadow-xl p-6 max-w-lg w-full mx-4">
+          <div className="bg-white rounded-lg shadow-xl p-6 max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto">
             <h2 className="text-lg font-semibold mb-4">Record Reimbursement</h2>
-            <form onSubmit={handleAddReimbursement} className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Total Amount (£)
-                </label>
-                <input
-                  type="number"
-                  name="totalAmount"
-                  step="0.01"
-                  min="0"
-                  required
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Payment Date
-                </label>
-                <input
-                  type="date"
-                  name="paymentDate"
-                  required
-                  defaultValue={new Date().toISOString().split('T')[0]}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Payment Method
-                </label>
-                <input
-                  type="text"
-                  name="paymentMethod"
-                  placeholder="e.g., Bank Transfer"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Reference
-                </label>
-                <input
-                  type="text"
-                  name="reference"
-                  placeholder="e.g., Transfer reference"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                />
+            <form onSubmit={handleConfirmReimbursement} className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Total Amount (£)
+                  </label>
+                  <input
+                    type="number"
+                    name="totalAmount"
+                    step="0.01"
+                    min="0"
+                    required
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Payment Date
+                  </label>
+                  <input
+                    type="date"
+                    name="paymentDate"
+                    required
+                    defaultValue={new Date().toISOString().split('T')[0]}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Payment Method
+                  </label>
+                  <input
+                    type="text"
+                    name="paymentMethod"
+                    placeholder="e.g., Bank Transfer"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Reference
+                  </label>
+                  <input
+                    type="text"
+                    name="reference"
+                    placeholder="e.g., Transfer reference"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  />
+                </div>
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -180,23 +202,90 @@ export default function Financial() {
                 </label>
                 <textarea
                   name="notes"
-                  rows={3}
+                  rows={2}
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                 />
               </div>
+
+              <div className="border-t pt-4">
+                <h3 className="text-md font-semibold mb-3">Select Expenses to Reimburse</h3>
+                {outstandingExpenses.length === 0 ? (
+                  <p className="text-gray-500">No outstanding expenses to reimburse</p>
+                ) : (
+                  <div className="space-y-2 max-h-60 overflow-y-auto">
+                    {outstandingExpenses.map((item) => (
+                      <div
+                        key={item.id}
+                        className={`p-3 border rounded-lg ${
+                          selectedExpenses.has(item.id) ? 'border-blue-500 bg-blue-50' : 'border-gray-200'
+                        }`}
+                      >
+                        <div className="flex items-start gap-3">
+                          <input
+                            type="checkbox"
+                            checked={selectedExpenses.has(item.id)}
+                            onChange={() => handleExpenseSelection(item.id, item.outstanding)}
+                            className="mt-1 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                          />
+                          <div className="flex-1">
+                            <div className="font-medium text-sm">
+                              {item.job.jobReference} - {item.expense.expenseType}
+                            </div>
+                            <div className="text-xs text-gray-600">
+                              Outstanding: £{item.outstanding.toFixed(2)}
+                            </div>
+                            {selectedExpenses.has(item.id) && (
+                              <div className="mt-2">
+                                <label className="block text-xs font-medium text-gray-700 mb-1">
+                                  Allocation Amount (£)
+                                </label>
+                                <input
+                                  type="number"
+                                  step="0.01"
+                                  min="0"
+                                  max={item.outstanding}
+                                  value={allocationAmounts[item.id] || item.outstanding}
+                                  onChange={(e) =>
+                                    handleAllocationAmountChange(item.id, Number(e.target.value))
+                                  }
+                                  className="w-full px-2 py-1 text-sm border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                                />
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {selectedExpenses.size > 0 && (
+                  <div className="mt-3 p-3 bg-gray-50 rounded-lg">
+                    <div className="flex justify-between text-sm">
+                      <span className="font-medium">Total Allocated:</span>
+                      <span className="font-bold">£{getTotalAllocated().toFixed(2)}</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
               <div className="flex gap-2 justify-end">
                 <button
                   type="button"
-                  onClick={() => setShowAddReimbursement(false)}
+                  onClick={() => {
+                    setShowAddReimbursement(false);
+                    setSelectedExpenses(new Set());
+                    setAllocationAmounts({});
+                  }}
                   className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                  disabled={selectedExpenses.size === 0}
+                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  Next: Allocate
+                  Record Reimbursement
                 </button>
               </div>
             </form>

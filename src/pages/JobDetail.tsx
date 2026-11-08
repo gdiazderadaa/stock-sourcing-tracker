@@ -10,6 +10,10 @@ export default function JobDetail() {
 
   const [job, setJob] = useState<Job | null>(null);
   const [loading, setLoading] = useState(true);
+  const [showAddPayment, setShowAddPayment] = useState(false);
+  const [showAddReimbursement, setShowAddReimbursement] = useState(false);
+  const [selectedExpenses, setSelectedExpenses] = useState<Set<string>>(new Set());
+  const [allocationAmounts, setAllocationAmounts] = useState<Record<string, number>>({});
 
   useEffect(() => {
     if (id) loadJob(id);
@@ -67,22 +71,97 @@ export default function JobDetail() {
     }
   };
 
-  const handleAddServicePayment = async () => {
+  const handleAddServicePayment = async (e: React.FormEvent) => {
+    e.preventDefault();
     if (!job) return;
 
-    const amount = prompt('Enter payment amount (£):');
-    if (!amount) return;
+    const form = e.target as HTMLFormElement;
+    const formData = new FormData(form);
+    const amount = Number(formData.get('amount'));
+    const paymentDate = formData.get('paymentDate') as string;
+    const notes = formData.get('notes') as string;
 
     try {
       await api.servicePayments.create({
         jobId: job.id,
-        amount: Number(amount),
-        paymentDate: new Date().toISOString().split('T')[0],
+        amount,
+        paymentDate,
+        notes: notes || undefined,
       });
+      setShowAddPayment(false);
       loadJob(job.id);
     } catch (error) {
       console.error('Failed to add payment:', error);
       alert('Failed to add payment');
+    }
+  };
+
+  const handleExpenseSelection = (expenseId: string, outstanding: number) => {
+    setSelectedExpenses((prev) => {
+      const newSet = new Set(prev);
+      if (newSet.has(expenseId)) {
+        newSet.delete(expenseId);
+        setAllocationAmounts((prev) => {
+          const newAmounts = { ...prev };
+          delete newAmounts[expenseId];
+          return newAmounts;
+        });
+      } else {
+        newSet.add(expenseId);
+        setAllocationAmounts((prev) => ({
+          ...prev,
+          [expenseId]: outstanding,
+        }));
+      }
+      return newSet;
+    });
+  };
+
+  const handleAllocationAmountChange = (expenseId: string, amount: number) => {
+    setAllocationAmounts((prev) => ({
+      ...prev,
+      [expenseId]: amount,
+    }));
+  };
+
+  const getTotalAllocated = () => {
+    return Object.values(allocationAmounts).reduce((sum, amount) => sum + amount, 0);
+  };
+
+  const handleConfirmReimbursement = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!job) return;
+
+    const form = e.target as HTMLFormElement;
+    const formData = new FormData(form);
+
+    const totalAmount = Number(formData.get('totalAmount'));
+    const paymentDate = formData.get('paymentDate') as string;
+    const paymentMethod = formData.get('paymentMethod') as string;
+    const reference = formData.get('reference') as string;
+    const notes = formData.get('notes') as string;
+
+    const allocations = Array.from(selectedExpenses).map((expenseId) => ({
+      expenseId,
+      allocatedAmount: allocationAmounts[expenseId] || 0,
+    }));
+
+    try {
+      await api.reimbursements.create({
+        totalAmount,
+        paymentDate,
+        paymentMethod,
+        reference,
+        notes,
+        allocations,
+      });
+      setShowAddReimbursement(false);
+      setSelectedExpenses(new Set());
+      setAllocationAmounts({});
+      loadJob(job.id);
+    } catch (error) {
+      console.error('Failed to create reimbursement:', error);
+      alert('Failed to create reimbursement');
     }
   };
 
@@ -277,6 +356,13 @@ export default function JobDetail() {
               <Plus className="w-4 h-4" />
               Add Shipping
             </button>
+            <button
+              onClick={() => setShowAddReimbursement(true)}
+              className="flex items-center gap-2 px-3 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors text-sm"
+            >
+              <Plus className="w-4 h-4" />
+              Record Reimbursement
+            </button>
           </div>
         </div>
 
@@ -328,11 +414,11 @@ export default function JobDetail() {
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-semibold">Service Fee</h2>
           <button
-            onClick={handleAddServicePayment}
+            onClick={() => setShowAddPayment(true)}
             className="flex items-center gap-2 px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm"
           >
             <Plus className="w-4 h-4" />
-            Add Payment
+            Record Payment
           </button>
         </div>
 
@@ -385,6 +471,232 @@ export default function JobDetail() {
         <div className="bg-white rounded-lg shadow p-6">
           <h2 className="text-lg font-semibold mb-4">Notes</h2>
           <p className="text-gray-700">{job.generalNotes}</p>
+        </div>
+      )}
+
+      {/* Add Payment Modal */}
+      {showAddPayment && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg shadow-xl p-6 max-w-md w-full mx-4">
+            <h2 className="text-lg font-semibold mb-4">Record Service Fee Payment</h2>
+            <form onSubmit={handleAddServicePayment} className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Payment Amount (£)
+                </label>
+                <input
+                  type="number"
+                  name="amount"
+                  step="0.01"
+                  min="0"
+                  required
+                  placeholder="Enter amount"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Payment Date
+                </label>
+                <input
+                  type="date"
+                  name="paymentDate"
+                  required
+                  defaultValue={new Date().toISOString().split('T')[0]}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Notes (optional)
+                </label>
+                <textarea
+                  name="notes"
+                  rows={2}
+                  placeholder="Payment reference or notes..."
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                />
+              </div>
+              <div className="flex gap-2 justify-end">
+                <button
+                  type="button"
+                  onClick={() => setShowAddPayment(false)}
+                  className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                >
+                  Record Payment
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Add Reimbursement Modal */}
+      {showAddReimbursement && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg shadow-xl p-6 max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto">
+            <h2 className="text-lg font-semibold mb-4">Record Reimbursement</h2>
+            <form onSubmit={handleConfirmReimbursement} className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Total Amount (£)
+                  </label>
+                  <input
+                    type="number"
+                    name="totalAmount"
+                    step="0.01"
+                    min="0"
+                    required
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Payment Date
+                  </label>
+                  <input
+                    type="date"
+                    name="paymentDate"
+                    required
+                    defaultValue={new Date().toISOString().split('T')[0]}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Payment Method
+                  </label>
+                  <input
+                    type="text"
+                    name="paymentMethod"
+                    placeholder="e.g., Bank Transfer"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Reference
+                  </label>
+                  <input
+                    type="text"
+                    name="reference"
+                    placeholder="e.g., Transfer reference"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Notes
+                </label>
+                <textarea
+                  name="notes"
+                  rows={2}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                />
+              </div>
+
+              <div className="border-t pt-4">
+                <h3 className="text-md font-semibold mb-3">Select Expenses to Reimburse</h3>
+                {(!job?.expenses || job.expenses.filter(e => e.paidBy === 'AGENT').length === 0) ? (
+                  <p className="text-gray-500">No agent-paid expenses to reimburse</p>
+                ) : (
+                  <div className="space-y-2 max-h-60 overflow-y-auto">
+                    {job.expenses
+                      .filter((e) => e.paidBy === 'AGENT')
+                      .map((expense) => {
+                        const alreadyReimbursed = expense.reimbursementAllocations?.reduce(
+                          (sum, a) => sum + Number(a.allocatedAmount),
+                          0
+                        ) || 0;
+                        const outstanding = Number(expense.amount) - alreadyReimbursed;
+                        if (outstanding <= 0.01) return null;
+
+                        return (
+                          <div
+                            key={expense.id}
+                            className={`p-3 border rounded-lg ${
+                              selectedExpenses.has(expense.id) ? 'border-blue-500 bg-blue-50' : 'border-gray-200'
+                            }`}
+                          >
+                            <div className="flex items-start gap-3">
+                              <input
+                                type="checkbox"
+                                checked={selectedExpenses.has(expense.id)}
+                                onChange={() => handleExpenseSelection(expense.id, outstanding)}
+                                className="mt-1 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                              />
+                              <div className="flex-1">
+                                <div className="font-medium text-sm">
+                                  {expense.expenseType}
+                                </div>
+                                <div className="text-xs text-gray-600">
+                                  Outstanding: £{outstanding.toFixed(2)}
+                                </div>
+                                {selectedExpenses.has(expense.id) && (
+                                  <div className="mt-2">
+                                    <label className="block text-xs font-medium text-gray-700 mb-1">
+                                      Allocation Amount (£)
+                                    </label>
+                                    <input
+                                      type="number"
+                                      step="0.01"
+                                      min="0"
+                                      max={outstanding}
+                                      value={allocationAmounts[expense.id] || outstanding}
+                                      onChange={(e) =>
+                                        handleAllocationAmountChange(expense.id, Number(e.target.value))
+                                      }
+                                      className="w-full px-2 py-1 text-sm border border-gray-300 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                                    />
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                  </div>
+                )}
+                {selectedExpenses.size > 0 && (
+                  <div className="mt-3 p-3 bg-gray-50 rounded-lg">
+                    <div className="flex justify-between text-sm">
+                      <span className="font-medium">Total Allocated:</span>
+                      <span className="font-bold">£{getTotalAllocated().toFixed(2)}</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex gap-2 justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAddReimbursement(false);
+                    setSelectedExpenses(new Set());
+                    setAllocationAmounts({});
+                  }}
+                  className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={selectedExpenses.size === 0}
+                  className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  Record Reimbursement
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </div>
