@@ -55,6 +55,14 @@ export interface ReimbursementAllocation {
   allocatedAmount: number;
   createdAt: string;
   reimbursement?: Reimbursement;
+  expense?: {
+    id: string;
+    expenseType: string;
+    amount: number;
+    job: {
+      jobReference: string;
+    };
+  };
 }
 
 export interface Reimbursement {

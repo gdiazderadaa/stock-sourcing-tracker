@@ -3,6 +3,7 @@ import { api } from '../lib/api';
 import type { Reimbursement } from '../types';
 import type { Job } from '../types';
 import type { Expense } from '../types';
+import type { ReimbursementAllocation } from '../types';
 import { Plus } from 'lucide-react';
 
 export default function Financial() {
@@ -12,6 +13,7 @@ export default function Financial() {
   const [showAddReimbursement, setShowAddReimbursement] = useState(false);
   const [selectedExpenses, setSelectedExpenses] = useState<Set<string>>(new Set());
   const [allocationAmounts, setAllocationAmounts] = useState<Record<string, number>>({});
+  const [selectedExpenseAllocation, setSelectedExpenseAllocation] = useState<ReimbursementAllocation | null>(null);
 
   useEffect(() => {
     loadData();
@@ -293,6 +295,45 @@ export default function Financial() {
         </div>
       )}
 
+      {/* Expense Detail Modal */}
+      {selectedExpenseAllocation && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg shadow-xl p-6 max-w-md w-full mx-4">
+            <h2 className="text-lg font-semibold mb-4">Expense Details</h2>
+            {selectedExpenseAllocation.expense ? (
+              <div className="space-y-3">
+                <div>
+                  <div className="text-sm text-gray-600">Job Reference</div>
+                  <div className="font-medium">{selectedExpenseAllocation.expense.job.jobReference}</div>
+                </div>
+                <div>
+                  <div className="text-sm text-gray-600">Expense Type</div>
+                  <div className="font-medium">{selectedExpenseAllocation.expense.expenseType}</div>
+                </div>
+                <div>
+                  <div className="text-sm text-gray-600">Total Amount</div>
+                  <div className="font-medium">£{Number(selectedExpenseAllocation.expense.amount).toFixed(2)}</div>
+                </div>
+                <div>
+                  <div className="text-sm text-gray-600">Allocated to this Reimbursement</div>
+                  <div className="font-medium text-blue-600">£{Number(selectedExpenseAllocation.allocatedAmount).toFixed(2)}</div>
+                </div>
+              </div>
+            ) : (
+              <p className="text-gray-500">Expense details not available</p>
+            )}
+            <div className="mt-6 flex justify-end">
+              <button
+                onClick={() => setSelectedExpenseAllocation(null)}
+                className="px-4 py-2 bg-gray-200 text-gray-800 rounded-lg hover:bg-gray-300 transition-colors"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Reimbursements List */}
       <div className="bg-white rounded-lg shadow p-6">
         <h2 className="text-lg font-semibold mb-4">Reimbursement History</h2>
@@ -332,9 +373,14 @@ export default function Financial() {
                           key={allocation.id}
                           className="text-sm text-gray-600 flex justify-between"
                         >
-                          <span>
-                            {allocation.expenseId}
-                          </span>
+                          <button
+                            onClick={() => setSelectedExpenseAllocation(allocation)}
+                            className="text-blue-600 hover:text-blue-800 hover:underline cursor-pointer"
+                          >
+                            {allocation.expense
+                              ? `${allocation.expense.job.jobReference} - ${allocation.expense.expenseType}`
+                              : allocation.expenseId}
+                          </button>
                           <span>£{Number(allocation.allocatedAmount).toFixed(2)}</span>
                         </div>
                       ))}
