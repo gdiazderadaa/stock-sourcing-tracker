@@ -144,6 +144,7 @@ export const api = {
       }),
   },
   servicePayments: {
+    list: () => fetchAPI('/service-payments'),
     create: (data: any) =>
       fetchAPI('/service-payments', {
         method: 'POST',

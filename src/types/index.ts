@@ -6,7 +6,6 @@ export interface User {
 export interface Store {
   id: string;
   name: string;
-  location?: string;
   active: boolean;
 }
 
@@ -46,6 +45,14 @@ export interface ServicePayment {
   paymentDate: string;
   notes?: string;
   createdAt: string;
+  job?: {
+    id: string;
+    jobReference: string;
+    store?: {
+      id: string;
+      name: string;
+    };
+  };
 }
 
 export interface ReimbursementAllocation {
@@ -115,7 +122,6 @@ export interface Job {
 export interface Settings {
   id: string;
   defaultServiceFee: number;
-  currency: string;
   createdAt: string;
   updatedAt: string;
 }

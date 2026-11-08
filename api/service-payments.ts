@@ -15,6 +15,26 @@ export default async function handler(req: any, res: any) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 
+  if (req.method === 'GET') {
+    try {
+      const servicePayments = await prisma.servicePayment.findMany({
+        include: {
+          job: {
+            include: {
+              store: true,
+            },
+          },
+        },
+        orderBy: { paymentDate: 'desc' },
+      });
+
+      return res.status(200).json(servicePayments);
+    } catch (error) {
+      console.error('Get service payments error:', error);
+      return res.status(500).json({ error: 'Internal server error' });
+    }
+  }
+
   if (req.method === 'POST') {
     try {
       const validated = servicePaymentSchema.parse(req.body);
