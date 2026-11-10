@@ -17,7 +17,18 @@ export default async function handler(req: any, res: any) {
 
   if (req.method === 'GET') {
     try {
+      const { startDate, endDate } = req.query;
+
+      const dateFilter: any = {};
+      if (startDate || endDate) {
+        dateFilter.job = {};
+        dateFilter.job.purchaseDate = {};
+        if (startDate) dateFilter.job.purchaseDate.gte = new Date(startDate);
+        if (endDate) dateFilter.job.purchaseDate.lte = new Date(endDate);
+      }
+
       const servicePayments = await prisma.servicePayment.findMany({
+        where: dateFilter,
         include: {
           job: {
             include: {

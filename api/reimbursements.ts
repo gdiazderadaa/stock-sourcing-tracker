@@ -22,20 +22,57 @@ export default async function handler(req: any, res: any) {
 
   if (req.method === 'GET') {
     try {
-      const reimbursements = await prisma.reimbursement.findMany({
-        include: {
-          allocations: {
-            include: {
-              expense: {
-                include: {
-                  job: true,
+      const { startDate, endDate } = req.query;
+
+      let reimbursements;
+
+      if (startDate || endDate) {
+        const dateFilter: any = {};
+        if (startDate || endDate) {
+          dateFilter.purchaseDate = {};
+          if (startDate) dateFilter.purchaseDate.gte = new Date(startDate);
+          if (endDate) dateFilter.purchaseDate.lte = new Date(endDate);
+        }
+
+        reimbursements = await prisma.reimbursement.findMany({
+          where: {
+            allocations: {
+              some: {
+                expense: {
+                  job: dateFilter,
                 },
               },
             },
           },
-        },
-        orderBy: { paymentDate: 'desc' },
-      });
+          include: {
+            allocations: {
+              include: {
+                expense: {
+                  include: {
+                    job: true,
+                  },
+                },
+              },
+            },
+          },
+          orderBy: { paymentDate: 'desc' },
+        });
+      } else {
+        reimbursements = await prisma.reimbursement.findMany({
+          include: {
+            allocations: {
+              include: {
+                expense: {
+                  include: {
+                    job: true,
+                  },
+                },
+              },
+            },
+          },
+          orderBy: { paymentDate: 'desc' },
+        });
+      }
 
       return res.status(200).json(reimbursements);
     } catch (error) {

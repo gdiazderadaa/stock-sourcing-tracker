@@ -2,18 +2,30 @@ import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import type { DashboardData } from '../types';
 import { Package, Truck, CheckCircle, AlertCircle, Clock, PoundSterling } from 'lucide-react';
+import MonthSelector from '../components/MonthSelector';
 
 export default function Dashboard() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [selectedMonth, setSelectedMonth] = useState<string | null>(null);
 
   useEffect(() => {
     loadDashboard();
-  }, []);
+  }, [selectedMonth]);
 
   const loadDashboard = async () => {
     try {
-      const result = await api.dashboard.get();
+      let startDate: string | undefined;
+      let endDate: string | undefined;
+
+      if (selectedMonth) {
+        const year = parseInt(selectedMonth.slice(0, 4));
+        const month = parseInt(selectedMonth.slice(5, 7));
+        startDate = new Date(year, month - 1, 1).toISOString();
+        endDate = new Date(year, month, 0, 23, 59, 59).toISOString();
+      }
+
+      const result = await api.dashboard.get({ startDate, endDate });
       setData(result);
     } catch (error: any) {
       console.error('Failed to load dashboard:', error);
@@ -36,7 +48,10 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
+        <MonthSelector selectedMonth={selectedMonth} onMonthChange={setSelectedMonth} />
+      </div>
 
       {/* Metrics Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">

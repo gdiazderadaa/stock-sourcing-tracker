@@ -144,7 +144,13 @@ export const api = {
       }),
   },
   servicePayments: {
-    list: () => fetchAPI('/service-payments'),
+    list: (params?: { startDate?: string; endDate?: string }) => {
+      const searchParams = new URLSearchParams();
+      if (params?.startDate) searchParams.append('startDate', params.startDate);
+      if (params?.endDate) searchParams.append('endDate', params.endDate);
+      const query = searchParams.toString();
+      return fetchAPI(`/service-payments${query ? `?${query}` : ''}`);
+    },
     create: (data: any) =>
       fetchAPI('/service-payments', {
         method: 'POST',
@@ -152,7 +158,13 @@ export const api = {
       }),
   },
   reimbursements: {
-    list: () => fetchAPI('/reimbursements'),
+    list: (params?: { startDate?: string; endDate?: string }) => {
+      const searchParams = new URLSearchParams();
+      if (params?.startDate) searchParams.append('startDate', params.startDate);
+      if (params?.endDate) searchParams.append('endDate', params.endDate);
+      const query = searchParams.toString();
+      return fetchAPI(`/reimbursements${query ? `?${query}` : ''}`);
+    },
     create: (data: any) =>
       fetchAPI('/reimbursements', {
         method: 'POST',

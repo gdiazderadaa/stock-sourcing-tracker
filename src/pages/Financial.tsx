@@ -6,6 +6,7 @@ import type { Expense } from '../types';
 import type { ReimbursementAllocation } from '../types';
 import type { ServicePayment } from '../types';
 import { Plus } from 'lucide-react';
+import MonthSelector from '../components/MonthSelector';
 
 export default function Financial() {
   const [reimbursements, setReimbursements] = useState<Reimbursement[]>([]);
@@ -19,17 +20,28 @@ export default function Financial() {
   const [selectedExpenseAllocation, setSelectedExpenseAllocation] = useState<ReimbursementAllocation | null>(null);
   const [selectedJobsForPayment, setSelectedJobsForPayment] = useState<Set<string>>(new Set());
   const [paymentJobAmounts, setPaymentJobAmounts] = useState<Record<string, number>>({});
+  const [selectedMonth, setSelectedMonth] = useState<string | null>(null);
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [selectedMonth]);
 
   const loadData = async () => {
     try {
+      let startDate: string | undefined;
+      let endDate: string | undefined;
+
+      if (selectedMonth) {
+        const year = parseInt(selectedMonth.slice(0, 4));
+        const month = parseInt(selectedMonth.slice(5, 7));
+        startDate = new Date(year, month - 1, 1).toISOString();
+        endDate = new Date(year, month, 0, 23, 59, 59).toISOString();
+      }
+
       const [reimbursementsData, jobsData, servicePaymentsData] = await Promise.all([
-        api.reimbursements.list(),
-        api.jobs.list(),
-        api.servicePayments.list(),
+        api.reimbursements.list({ startDate, endDate }),
+        api.jobs.list({ startDate, endDate }),
+        api.servicePayments.list({ startDate, endDate }),
       ]);
       setReimbursements(reimbursementsData);
       setJobs(jobsData);
@@ -232,6 +244,7 @@ export default function Financial() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold text-gray-900">Financial Management</h1>
+        <MonthSelector selectedMonth={selectedMonth} onMonthChange={setSelectedMonth} />
       </div>
 
       {/* Summary Metrics */}
