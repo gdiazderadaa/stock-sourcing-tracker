@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { api } from '../lib/api';
 import type { DashboardData } from '../types';
-import { Package, Truck, CheckCircle, AlertCircle, Clock, PoundSterling } from 'lucide-react';
+import { Package, Truck, CheckCircle, AlertCircle, Clock, PoundSterling, Plus } from 'lucide-react';
 import MonthSelector from '../components/MonthSelector';
 
 export default function Dashboard() {
@@ -50,9 +50,65 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
-        <MonthSelector selectedMonth={selectedMonth} onMonthChange={setSelectedMonth} />
+        <div className="flex items-center gap-2">
+          <MonthSelector selectedMonth={selectedMonth} onMonthChange={setSelectedMonth} />
+          <Link
+            to="/jobs/new"
+            className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+          >
+            <Plus className="w-5 h-5" />
+            New Job
+          </Link>
+        </div>
+      </div>
+
+      {/* Quick Actions */}
+      <div className="bg-white rounded-lg shadow p-6">
+        <h2 className="text-lg font-semibold mb-4">Quick Actions</h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <Link
+            to="/jobs?filter=unpaid_service_fees"
+            className="flex items-center gap-3 p-3 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 transition-colors"
+          >
+            <Clock className="w-5 h-5 text-blue-600" />
+            <div>
+              <div className="font-medium text-blue-900">Unpaid Service Fees</div>
+              <div className="text-sm text-blue-700">{data.jobsWithUnpaidServiceFees.length} jobs</div>
+            </div>
+          </Link>
+          <Link
+            to="/jobs?filter=outstanding_reimbursements"
+            className="flex items-center gap-3 p-3 bg-green-50 border border-green-200 rounded-lg hover:bg-green-100 transition-colors"
+          >
+            <PoundSterling className="w-5 h-5 text-green-600" />
+            <div>
+              <div className="font-medium text-green-900">Outstanding Reimbursements</div>
+              <div className="text-sm text-green-700">{data.jobsWithOutstandingReimbursements.length} jobs</div>
+            </div>
+          </Link>
+          <Link
+            to="/jobs?filter=incidents"
+            className="flex items-center gap-3 p-3 bg-orange-50 border border-orange-200 rounded-lg hover:bg-orange-100 transition-colors"
+          >
+            <AlertCircle className="w-5 h-5 text-orange-600" />
+            <div>
+              <div className="font-medium text-orange-900">Jobs with Incidents</div>
+              <div className="text-sm text-orange-700">{data.jobsWithIncidents.length} jobs</div>
+            </div>
+          </Link>
+          <Link
+            to="/jobs"
+            className="flex items-center gap-3 p-3 bg-gray-50 border border-gray-200 rounded-lg hover:bg-gray-100 transition-colors"
+          >
+            <Package className="w-5 h-5 text-gray-600" />
+            <div>
+              <div className="font-medium text-gray-900">All Jobs</div>
+              <div className="text-sm text-gray-700">{metrics.totalJobs} total</div>
+            </div>
+          </Link>
+        </div>
       </div>
 
       {/* Metrics Grid */}
@@ -113,20 +169,41 @@ export default function Dashboard() {
           <p className="text-gray-500">No jobs yet</p>
         ) : (
           <div className="space-y-3">
-            {data.recentJobs.map((job) => (
-              <div
-                key={job.id}
-                className="flex items-center justify-between p-3 bg-gray-50 rounded-lg"
-              >
-                <div>
-                  <div className="font-medium">{job.jobReference}</div>
-                  <div className="text-sm text-gray-600">{job.store?.name}</div>
-                </div>
-                <div className="text-sm text-gray-600">
-                  {new Date(job.purchaseDate).toLocaleDateString('en-GB')}
-                </div>
-              </div>
-            ))}
+            {data.recentJobs.map((job) => {
+              const totalServicePaid = job.servicePayments?.reduce((sum, p) => sum + Number(p.amount), 0) || 0;
+              const outstandingServiceFee = Number(job.agreedServiceFee) - totalServicePaid;
+              const hasIncident = job.purchaseIncident || job.shippingIncident;
+
+              return (
+                <Link
+                  key={job.id}
+                  to={`/jobs/${job.id}`}
+                  className="block p-3 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors"
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2">
+                        <div className="font-medium">{job.jobReference}</div>
+                        {hasIncident && (
+                          <AlertCircle className="w-4 h-4 text-orange-500" />
+                        )}
+                      </div>
+                      <div className="text-sm text-gray-600">{job.store?.name}</div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-sm text-gray-600">
+                        {new Date(job.purchaseDate).toLocaleDateString('en-GB')}
+                      </div>
+                      {outstandingServiceFee > 0 && (
+                        <div className="text-xs text-orange-600 font-medium">
+                          £{outstandingServiceFee.toFixed(2)} outstanding
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </Link>
+              );
+            })}
           </div>
         )}
       </div>

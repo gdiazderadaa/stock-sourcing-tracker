@@ -21,6 +21,7 @@ export default function Financial() {
   const [selectedJobsForPayment, setSelectedJobsForPayment] = useState<Set<string>>(new Set());
   const [paymentJobAmounts, setPaymentJobAmounts] = useState<Record<string, number>>({});
   const [selectedMonth, setSelectedMonth] = useState<string | null>(null);
+  const [reimbursementTotal, setReimbursementTotal] = useState<number>(0);
 
   useEffect(() => {
     loadData();
@@ -61,28 +62,84 @@ export default function Financial() {
         setAllocationAmounts((prev) => {
           const newAmounts = { ...prev };
           delete newAmounts[expenseId];
+          const total = Object.values(newAmounts).reduce((sum, a) => sum + a, 0);
+          setReimbursementTotal(total);
           return newAmounts;
         });
       } else {
         newSet.add(expenseId);
-        setAllocationAmounts((prev) => ({
-          ...prev,
-          [expenseId]: outstanding,
-        }));
+        setAllocationAmounts((prev) => {
+          const newAmounts = { ...prev, [expenseId]: outstanding };
+          const total = Object.values(newAmounts).reduce((sum, a) => sum + a, 0);
+          setReimbursementTotal(total);
+          return newAmounts;
+        });
       }
       return newSet;
     });
   };
 
   const handleAllocationAmountChange = (expenseId: string, amount: number) => {
-    setAllocationAmounts((prev) => ({
-      ...prev,
-      [expenseId]: amount,
-    }));
+    setAllocationAmounts((prev) => {
+      const newAmounts = { ...prev, [expenseId]: amount };
+      const total = Object.values(newAmounts).reduce((sum, a) => sum + a, 0);
+      setReimbursementTotal(total);
+      return newAmounts;
+    });
   };
 
   const getTotalAllocated = () => {
     return Object.values(allocationAmounts).reduce((sum, amount) => sum + amount, 0);
+  };
+
+  const getTotalOutstanding = () => {
+    let total = 0;
+    for (const job of jobs) {
+      if (job.expenses) {
+        for (const expense of job.expenses) {
+          if (expense.paidBy === 'AGENT') {
+            const alreadyReimbursed = expense.reimbursementAllocations?.reduce(
+              (s, a) => s + Number(a.allocatedAmount),
+              0
+            ) || 0;
+            const outstanding = Number(expense.amount) - alreadyReimbursed;
+            if (outstanding > 0) {
+              total += outstanding;
+            }
+          }
+        }
+      }
+    }
+    return total;
+  };
+
+  const handleReimburseAll = () => {
+    const newSelectedExpenses = new Set<string>();
+    const newAllocationAmounts: Record<string, number> = {};
+    let total = 0;
+
+    for (const job of jobs) {
+      if (job.expenses) {
+        for (const expense of job.expenses) {
+          if (expense.paidBy === 'AGENT') {
+            const alreadyReimbursed = expense.reimbursementAllocations?.reduce(
+              (s, a) => s + Number(a.allocatedAmount),
+              0
+            ) || 0;
+            const outstanding = Number(expense.amount) - alreadyReimbursed;
+            if (outstanding > 0.01) {
+              newSelectedExpenses.add(expense.id);
+              newAllocationAmounts[expense.id] = outstanding;
+              total += outstanding;
+            }
+          }
+        }
+      }
+    }
+
+    setSelectedExpenses(newSelectedExpenses);
+    setAllocationAmounts(newAllocationAmounts);
+    setReimbursementTotal(total);
   };
 
   const handleConfirmReimbursement = async (e: React.FormEvent) => {
@@ -90,7 +147,7 @@ export default function Financial() {
     const form = e.target as HTMLFormElement;
     const formData = new FormData(form);
 
-    const totalAmount = Number(formData.get('totalAmount'));
+    const totalAmount = reimbursementTotal || getTotalAllocated();
     const paymentDate = formData.get('paymentDate') as string;
     const paymentMethod = formData.get('paymentMethod') as string;
     const reference = formData.get('reference') as string;
@@ -113,6 +170,7 @@ export default function Financial() {
       setShowAddReimbursement(false);
       setSelectedExpenses(new Set());
       setAllocationAmounts({});
+      setReimbursementTotal(0);
       loadData();
     } catch (error) {
       console.error('Failed to create reimbursement:', error);
@@ -473,8 +531,13 @@ export default function Financial() {
                     step="0.01"
                     min="0"
                     required
+                    value={reimbursementTotal || getTotalAllocated() || ''}
+                    onChange={(e) => setReimbursementTotal(Number(e.target.value))}
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                   />
+                  <p className="text-xs text-gray-500 mt-1">
+                    Total outstanding: £{getTotalOutstanding().toFixed(2)}
+                  </p>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -523,7 +586,16 @@ export default function Financial() {
               </div>
 
               <div className="border-t pt-4">
-                <h3 className="text-md font-semibold mb-3">Select Expenses to Reimburse</h3>
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="text-md font-semibold">Select Expenses to Reimburse</h3>
+                  <button
+                    type="button"
+                    onClick={handleReimburseAll}
+                    className="text-sm text-blue-600 hover:text-blue-700 font-medium"
+                  >
+                    Reimburse All Outstanding
+                  </button>
+                </div>
                 {outstandingExpenses.length === 0 ? (
                   <p className="text-gray-500">No outstanding expenses to reimburse</p>
                 ) : (
@@ -590,6 +662,7 @@ export default function Financial() {
                     setShowAddReimbursement(false);
                     setSelectedExpenses(new Set());
                     setAllocationAmounts({});
+                    setReimbursementTotal(0);
                   }}
                   className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
                 >

@@ -93,6 +93,7 @@ export default async function handler(req: any, res: any) {
       orderBy: { purchaseDate: 'desc' },
       include: {
         store: true,
+        servicePayments: true,
       },
     });
 
