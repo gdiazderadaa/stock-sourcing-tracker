@@ -12,6 +12,8 @@ export default function JobDetail() {
   const [loading, setLoading] = useState(true);
   const [showAddPayment, setShowAddPayment] = useState(false);
   const [showAddReimbursement, setShowAddReimbursement] = useState(false);
+  const [showAddExpense, setShowAddExpense] = useState(false);
+  const [expenseType, setExpenseType] = useState<'PURCHASE' | 'SHIPPING'>('PURCHASE');
   const [selectedExpenses, setSelectedExpenses] = useState<Set<string>>(new Set());
   const [allocationAmounts, setAllocationAmounts] = useState<Record<string, number>>({});
 
@@ -43,13 +45,21 @@ export default function JobDetail() {
     }
   };
 
-  const handleAddExpense = async (type: 'PURCHASE' | 'SHIPPING') => {
+  const handleAddExpense = (type: 'PURCHASE' | 'SHIPPING') => {
+    setExpenseType(type);
+    setShowAddExpense(true);
+  };
+
+  const handleConfirmAddExpense = async (e: React.FormEvent) => {
+    e.preventDefault();
     if (!job) return;
 
-    const amount = prompt(`Enter ${type.toLowerCase()} amount (£):`);
-    if (!amount) return;
+    const form = e.target as HTMLFormElement;
+    const formData = new FormData(form);
+    const amount = Number(formData.get('amount'));
+    const paidBy = formData.get('paidBy') as string;
+    const paymentDate = formData.get('paymentDate') as string;
 
-    const paidBy = prompt('Paid by (AGENT/RESELLER):', 'AGENT');
     if (!paidBy || !['AGENT', 'RESELLER'].includes(paidBy)) {
       alert('Invalid payment method');
       return;
@@ -58,12 +68,13 @@ export default function JobDetail() {
     try {
       await api.expenses.create({
         jobId: job.id,
-        expenseType: type,
-        amount: Number(amount),
+        expenseType: expenseType,
+        amount,
         paidBy: paidBy as any,
-        paymentDate: new Date().toISOString().split('T')[0],
+        paymentDate,
         reimbursementStatus: paidBy === 'AGENT' ? 'PENDING' : 'NOT_REQUIRED',
       });
+      setShowAddExpense(false);
       loadJob(job.id);
     } catch (error) {
       console.error('Failed to add expense:', error);
@@ -693,6 +704,74 @@ export default function JobDetail() {
                   className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Record Reimbursement
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Add Expense Modal */}
+      {showAddExpense && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg shadow-xl p-6 max-w-md w-full mx-4">
+            <h2 className="text-lg font-semibold mb-4">
+              Add {expenseType === 'PURCHASE' ? 'Purchase' : 'Shipping'} Expense
+            </h2>
+            <form onSubmit={handleConfirmAddExpense} className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Amount (£)
+                </label>
+                <input
+                  type="number"
+                  name="amount"
+                  step="0.01"
+                  min="0"
+                  required
+                  placeholder="Enter amount"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Paid By
+                </label>
+                <select
+                  name="paidBy"
+                  required
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                >
+                  <option value="">Select payment method</option>
+                  <option value="AGENT">Agent (You)</option>
+                  <option value="RESELLER">Reseller</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Payment Date
+                </label>
+                <input
+                  type="date"
+                  name="paymentDate"
+                  required
+                  defaultValue={new Date().toISOString().split('T')[0]}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                />
+              </div>
+              <div className="flex gap-2 justify-end">
+                <button
+                  type="button"
+                  onClick={() => setShowAddExpense(false)}
+                  className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                >
+                  Add Expense
                 </button>
               </div>
             </form>

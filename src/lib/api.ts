@@ -65,12 +65,29 @@ export const api = {
       fetchAPI('/auth?action=check'),
   },
   jobs: {
-    list: (params?: { status?: string; search?: string; startDate?: string; endDate?: string }) => {
+    list: (params?: {
+      status?: string;
+      search?: string;
+      startDate?: string;
+      endDate?: string;
+      courierId?: string;
+      minPurchaseAmount?: string;
+      maxPurchaseAmount?: string;
+      minServiceFee?: string;
+      maxServiceFee?: string;
+      hasIncidents?: string;
+    }) => {
       const searchParams = new URLSearchParams();
       if (params?.status) searchParams.append('status', params.status);
       if (params?.search) searchParams.append('search', params.search);
       if (params?.startDate) searchParams.append('startDate', params.startDate);
       if (params?.endDate) searchParams.append('endDate', params.endDate);
+      if (params?.courierId) searchParams.append('courierId', params.courierId);
+      if (params?.minPurchaseAmount) searchParams.append('minPurchaseAmount', params.minPurchaseAmount);
+      if (params?.maxPurchaseAmount) searchParams.append('maxPurchaseAmount', params.maxPurchaseAmount);
+      if (params?.minServiceFee) searchParams.append('minServiceFee', params.minServiceFee);
+      if (params?.maxServiceFee) searchParams.append('maxServiceFee', params.maxServiceFee);
+      if (params?.hasIncidents) searchParams.append('hasIncidents', params.hasIncidents);
       const query = searchParams.toString();
       return fetchAPI(`/jobs${query ? `?${query}` : ''}`);
     },

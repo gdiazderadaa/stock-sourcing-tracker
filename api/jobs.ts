@@ -221,7 +221,7 @@ export default async function handler(req: any, res: any) {
   // Handle list and create operations
   if (req.method === 'GET') {
     try {
-      const { status, search, startDate, endDate } = req.query;
+      const { status, search, startDate, endDate, courierId, minPurchaseAmount, maxPurchaseAmount, minServiceFee, maxServiceFee, hasIncidents } = req.query;
 
       const where: any = {};
 
@@ -240,6 +240,29 @@ export default async function handler(req: any, res: any) {
         where.purchaseDate = {};
         if (startDate) where.purchaseDate.gte = new Date(startDate);
         if (endDate) where.purchaseDate.lte = new Date(endDate);
+      }
+
+      if (courierId) {
+        where.courierId = courierId;
+      }
+
+      if (minPurchaseAmount || maxPurchaseAmount) {
+        where.purchaseAmount = {};
+        if (minPurchaseAmount) where.purchaseAmount.gte = Number(minPurchaseAmount);
+        if (maxPurchaseAmount) where.purchaseAmount.lte = Number(maxPurchaseAmount);
+      }
+
+      if (minServiceFee || maxServiceFee) {
+        where.agreedServiceFee = {};
+        if (minServiceFee) where.agreedServiceFee.gte = Number(minServiceFee);
+        if (maxServiceFee) where.agreedServiceFee.lte = Number(maxServiceFee);
+      }
+
+      if (hasIncidents === 'true') {
+        where.OR = [
+          { purchaseIncident: true },
+          { shippingIncident: true },
+        ];
       }
 
       const jobs = await prisma.job.findMany({

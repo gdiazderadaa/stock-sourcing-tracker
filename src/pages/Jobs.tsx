@@ -1,28 +1,89 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
-import type { Job } from '../types';
-import { Plus, Search, Filter } from 'lucide-react';
+import type { Job, Courier } from '../types';
+import { Plus, Search, Filter, X } from 'lucide-react';
 
 export default function Jobs() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [jobs, setJobs] = useState<Job[]>([]);
+  const [couriers, setCouriers] = useState<Courier[]>([]);
   const [loading, setLoading] = useState(true);
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [courierFilter, setCourierFilter] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [minPurchaseAmount, setMinPurchaseAmount] = useState('');
+  const [maxPurchaseAmount, setMaxPurchaseAmount] = useState('');
+  const [minServiceFee, setMinServiceFee] = useState('');
+  const [maxServiceFee, setMaxServiceFee] = useState('');
+  const [hasIncidents, setHasIncidents] = useState(false);
+
+  useEffect(() => {
+    // Check for special filters from URL
+    const filter = searchParams.get('filter');
+    if (filter === 'outstanding_reimbursements') {
+      setHasIncidents(false);
+      setShowAdvancedFilters(true);
+    } else if (filter === 'unpaid_service_fees') {
+      setHasIncidents(false);
+      setShowAdvancedFilters(true);
+    } else if (filter === 'incidents') {
+      setHasIncidents(true);
+      setShowAdvancedFilters(true);
+    }
+  }, [searchParams]);
 
   useEffect(() => {
     loadData();
-  }, [search, statusFilter]);
+    loadCouriers();
+  }, [search, statusFilter, courierFilter, startDate, endDate, minPurchaseAmount, maxPurchaseAmount, minServiceFee, maxServiceFee, hasIncidents]);
 
   const loadData = async () => {
     try {
-      const jobsData = await api.jobs.list({ search, status: statusFilter });
+      const jobsData = await api.jobs.list({
+        search,
+        status: statusFilter,
+        courierId: courierFilter,
+        startDate,
+        endDate,
+        minPurchaseAmount,
+        maxPurchaseAmount,
+        minServiceFee,
+        maxServiceFee,
+        hasIncidents: hasIncidents ? 'true' : undefined,
+      });
       setJobs(jobsData);
     } catch (error) {
       console.error('Failed to load jobs:', error);
     } finally {
       setLoading(false);
     }
+  };
+
+  const loadCouriers = async () => {
+    try {
+      const data = await api.couriers.list();
+      setCouriers(data);
+    } catch (error) {
+      console.error('Failed to load couriers:', error);
+    }
+  };
+
+  const clearFilters = () => {
+    setSearch('');
+    setStatusFilter('');
+    setCourierFilter('');
+    setStartDate('');
+    setEndDate('');
+    setMinPurchaseAmount('');
+    setMaxPurchaseAmount('');
+    setMinServiceFee('');
+    setMaxServiceFee('');
+    setHasIncidents(false);
+    setSearchParams({});
   };
 
   const handleDelete = async (id: string) => {
@@ -92,7 +153,119 @@ export default function Jobs() {
             <option value="COMPLETED">Completed</option>
           </select>
         </div>
+        <button
+          onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
+          className="flex items-center gap-2 px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+        >
+          <Filter className="w-5 h-5" />
+          Advanced Filters
+        </button>
+        {(search || statusFilter || courierFilter || startDate || endDate || minPurchaseAmount || maxPurchaseAmount || minServiceFee || maxServiceFee || hasIncidents) && (
+          <button
+            onClick={clearFilters}
+            className="flex items-center gap-2 px-4 py-2 text-red-600 border border-red-300 rounded-lg hover:bg-red-50 transition-colors"
+          >
+            <X className="w-5 h-5" />
+            Clear
+          </button>
+        )}
       </div>
+
+      {/* Advanced Filters */}
+      {showAdvancedFilters && (
+        <div className="bg-white rounded-lg shadow p-6 space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Courier</label>
+              <select
+                value={courierFilter}
+                onChange={(e) => setCourierFilter(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              >
+                <option value="">All Couriers</option>
+                {couriers.map((courier) => (
+                  <option key={courier.id} value={courier.id}>
+                    {courier.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Start Date</label>
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">End Date</label>
+              <input
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Min Purchase Amount (£)</label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                value={minPurchaseAmount}
+                onChange={(e) => setMinPurchaseAmount(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Max Purchase Amount (£)</label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                value={maxPurchaseAmount}
+                onChange={(e) => setMaxPurchaseAmount(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Min Service Fee (£)</label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                value={minServiceFee}
+                onChange={(e) => setMinServiceFee(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Max Service Fee (£)</label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                value={maxServiceFee}
+                onChange={(e) => setMaxServiceFee(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              />
+            </div>
+            <div className="flex items-center">
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={hasIncidents}
+                  onChange={(e) => setHasIncidents(e.target.checked)}
+                  className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                />
+                <span className="text-sm font-medium text-gray-700">Has Incidents</span>
+              </label>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Jobs List */}
       {jobs.length === 0 ? (
@@ -122,6 +295,9 @@ export default function Jobs() {
                   </th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                     Pairs
+                  </th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Courier
                   </th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                     Status
@@ -156,6 +332,9 @@ export default function Jobs() {
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-gray-900">
                       {job.pairsCount}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-gray-900">
+                      {job.courier?.name || '-'}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <span

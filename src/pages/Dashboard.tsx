@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
 import type { DashboardData } from '../types';
 import { Package, Truck, CheckCircle, AlertCircle, Clock, PoundSterling } from 'lucide-react';
 import MonthSelector from '../components/MonthSelector';
 
 export default function Dashboard() {
+  const navigate = useNavigate();
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedMonth, setSelectedMonth] = useState<string | null>(null);
@@ -140,24 +142,36 @@ export default function Dashboard() {
           </h2>
           <div className="space-y-4">
             {data.jobsWithOutstandingReimbursements.length > 0 && (
-              <div>
-                <div className="font-medium text-orange-600">
+              <div
+                onClick={() => navigate('/jobs?filter=outstanding_reimbursements')}
+                className="p-3 bg-orange-50 border border-orange-200 rounded-lg cursor-pointer hover:bg-orange-100 transition-colors"
+              >
+                <div className="font-medium text-orange-800">
                   {data.jobsWithOutstandingReimbursements.length} jobs with outstanding reimbursements
                 </div>
+                <div className="text-sm text-orange-600 mt-1">Click to view</div>
               </div>
             )}
             {data.jobsWithUnpaidServiceFees.length > 0 && (
-              <div>
-                <div className="font-medium text-orange-600">
+              <div
+                onClick={() => navigate('/jobs?filter=unpaid_service_fees')}
+                className="p-3 bg-orange-50 border border-orange-200 rounded-lg cursor-pointer hover:bg-orange-100 transition-colors"
+              >
+                <div className="font-medium text-orange-800">
                   {data.jobsWithUnpaidServiceFees.length} jobs with unpaid service fees
                 </div>
+                <div className="text-sm text-orange-600 mt-1">Click to view</div>
               </div>
             )}
             {data.jobsWithIncidents.length > 0 && (
-              <div>
-                <div className="font-medium text-orange-600">
+              <div
+                onClick={() => navigate('/jobs?filter=incidents')}
+                className="p-3 bg-orange-50 border border-orange-200 rounded-lg cursor-pointer hover:bg-orange-100 transition-colors"
+              >
+                <div className="font-medium text-orange-800">
                   {data.jobsWithIncidents.length} jobs with incidents
                 </div>
+                <div className="text-sm text-orange-600 mt-1">Click to view</div>
               </div>
             )}
           </div>
