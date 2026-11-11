@@ -47,18 +47,20 @@ async function main() {
   const couriers = await Promise.all([
     prisma.courier.upsert({
       where: { id: 'dhl' },
-      update: {},
+      update: { provider: 'OTHER' },
       create: {
         id: 'dhl',
         name: 'DHL',
+        provider: 'OTHER',
       },
     }),
     prisma.courier.upsert({
       where: { id: 'royal-mail' },
-      update: {},
+      update: { provider: 'ROYAL_MAIL' },
       create: {
         id: 'royal-mail',
         name: 'Royal Mail',
+        provider: 'ROYAL_MAIL',
       },
     }),
   ]);

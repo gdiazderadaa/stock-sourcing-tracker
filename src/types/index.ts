@@ -13,6 +13,17 @@ export interface Courier {
   id: string;
   name: string;
   active: boolean;
+  provider: 'ROYAL_MAIL' | 'EVRI' | 'OTHER';
+}
+
+export interface Parcel {
+  id: string;
+  jobId: string;
+  boxNumber: number;
+  trackingNumber?: string;
+  shippingCost?: number;
+  trackingStatus?: string;
+  trackingUpdatedAt?: string;
 }
 
 export interface Expense {
@@ -99,8 +110,9 @@ export interface Job {
   boxesCount?: number;
   shipmentDate?: string;
   courierId?: string;
-  trackingNumber?: string;
   shippingCost?: number;
+  shippingCostIsPartial?: boolean;
+  pricedBoxesCount?: number;
   shippingPaidBy?: 'AGENT' | 'RESELLER';
   shippingIncident: boolean;
   shippingIncidentNotes?: string;
@@ -112,6 +124,7 @@ export interface Job {
   updatedAt: string;
   store?: Store;
   courier?: Courier;
+  parcels?: Parcel[];
   expenses?: Expense[];
   giftCards?: GiftCard[];
   servicePayments?: ServicePayment[];

@@ -25,9 +25,32 @@ model Store {
 model Courier {
   id        String   @id @default(cuid())
   name      String
+  provider  CourierProvider @default(OTHER)
   active    Boolean  @default(true)
   createdAt DateTime @default(now())
   jobs      Job[]
+}
+
+enum CourierProvider {
+  ROYAL_MAIL
+  EVRI
+  OTHER
+}
+
+model Parcel {
+  id                 String   @id @default(cuid())
+  jobId              String
+  boxNumber          Int
+  trackingNumber     String?
+  shippingCost       Decimal? @db.Decimal(10, 2)
+  trackingStatus     String?
+  trackingUpdatedAt  DateTime?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  job                Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@unique([jobId, boxNumber])
+  @@index([jobId])
 }
 
 model Job {
@@ -42,7 +65,6 @@ model Job {
   boxesCount            Int?
   shipmentDate          DateTime?
   courierId             String?
-  trackingNumber        String?
   shippingCost          Decimal?         @db.Decimal(10, 2)
   shippingIncident      Boolean          @default(false)
   shippingIncidentNotes String?
@@ -56,6 +78,7 @@ model Job {
   purchasePaidBy        PaidBy?
   shippingPaidBy        PaidBy?
   expenses              Expense[]
+  parcels               Parcel[]
   giftCards             GiftCard[]
   courier               Courier?         @relation(fields: [courierId], references: [id])
   store                 Store            @relation(fields: [storeId], references: [id])

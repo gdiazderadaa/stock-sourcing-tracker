@@ -2,6 +2,35 @@ import { prisma } from '../api-lib/prisma.js';
 import { getSessionFromRequest } from '../api-lib/auth.js';
 import { z } from 'zod';
 
+const parcelSchema = z.object({
+  boxNumber: z.number().int().positive(),
+  trackingNumber: z.string().optional(),
+  shippingCost: z.number().min(0).optional(),
+});
+
+const getParcelTotal = (parcels: Array<z.infer<typeof parcelSchema>>) => {
+  const pricedParcels = parcels.filter((parcel) => parcel.shippingCost !== undefined);
+  return pricedParcels.length > 0
+    ? pricedParcels.reduce((total, parcel) => total + (parcel.shippingCost || 0), 0)
+    : undefined;
+};
+
+const withShippingSummary = (job: any) => {
+  const parcels = job.parcels || [];
+  const pricedParcels = parcels.filter((parcel: any) => parcel.shippingCost !== null);
+  const parcelTotal = pricedParcels.reduce(
+    (total: number, parcel: any) => total + Number(parcel.shippingCost),
+    0,
+  );
+
+  return {
+    ...job,
+    shippingCost: pricedParcels.length > 0 ? parcelTotal : job.shippingCost,
+    shippingCostIsPartial: pricedParcels.length > 0 && pricedParcels.length < parcels.length,
+    pricedBoxesCount: pricedParcels.length,
+  };
+};
+
 const jobSchema = z.object({
   purchaseDate: z.string(),
   storeId: z.string(),
@@ -14,8 +43,8 @@ const jobSchema = z.object({
   boxesCount: z.number().int().positive().optional(),
   shipmentDate: z.string().optional(),
   courierId: z.string().optional(),
-  trackingNumber: z.string().optional(),
   shippingCost: z.number().optional(),
+  parcels: z.array(parcelSchema).optional(),
   shippingPaidBy: z.enum(['AGENT', 'RESELLER']).optional(),
   shippingIncident: z.boolean().default(false),
   shippingIncidentNotes: z.string().optional(),
@@ -37,8 +66,8 @@ const jobUpdateSchema = z.object({
   boxesCount: z.number().int().positive().optional(),
   shipmentDate: z.string().optional(),
   courierId: z.string().optional(),
-  trackingNumber: z.string().optional(),
   shippingCost: z.number().optional(),
+  parcels: z.array(parcelSchema).optional(),
   shippingPaidBy: z.enum(['AGENT', 'RESELLER']).optional(),
   shippingIncident: z.boolean().optional(),
   shippingIncidentNotes: z.string().optional(),
@@ -66,6 +95,7 @@ export default async function handler(req: any, res: any) {
           include: {
             store: true,
             courier: true,
+            parcels: { orderBy: { boxNumber: 'asc' } },
             expenses: {
               include: {
                 reimbursementAllocations: {
@@ -85,7 +115,7 @@ export default async function handler(req: any, res: any) {
         }
 
         console.log('GET /api/jobs - Job found:', job.jobReference);
-        return res.status(200).json(job);
+        return res.status(200).json(withShippingSummary(job));
       } catch (error) {
         console.error('Get job error:', error);
         return res.status(500).json({ error: 'Internal server error' });
@@ -96,18 +126,57 @@ export default async function handler(req: any, res: any) {
       try {
         const validated = jobUpdateSchema.parse(req.body);
 
-        const updateData: any = { ...validated };
+        const { parcels, ...jobFields } = validated;
+        const updateData: any = { ...jobFields };
         if (validated.purchaseDate) updateData.purchaseDate = new Date(validated.purchaseDate);
         if (validated.preparationDate !== undefined) updateData.preparationDate = validated.preparationDate ? new Date(validated.preparationDate) : null;
         if (validated.shipmentDate !== undefined) updateData.shipmentDate = validated.shipmentDate ? new Date(validated.shipmentDate) : null;
 
         const job = await prisma.$transaction(async (tx: any) => {
+          let parcelTotal: number | undefined;
+          let allParcelCostsKnown = false;
+
+          if (parcels !== undefined) {
+            const existingParcels = await tx.parcel.findMany({ where: { jobId: id } });
+            const existingByBox = new Map(existingParcels.map((parcel: any) => [parcel.boxNumber, parcel]));
+            const boxNumbers = parcels.map((parcel) => parcel.boxNumber);
+            await tx.parcel.deleteMany({
+              where: { jobId: id, boxNumber: { notIn: boxNumbers.length ? boxNumbers : [-1] } },
+            });
+
+            for (const parcel of parcels) {
+              const existing: any = existingByBox.get(parcel.boxNumber);
+              const trackingNumber = parcel.trackingNumber?.trim() || null;
+              const shippingCost = parcel.shippingCost ?? null;
+              if (existing) {
+                const trackingChanged = existing.trackingNumber !== trackingNumber;
+                await tx.parcel.update({
+                  where: { id: existing.id },
+                  data: {
+                    trackingNumber,
+                    shippingCost,
+                    ...(trackingChanged ? { trackingStatus: null, trackingUpdatedAt: null } : {}),
+                  },
+                });
+              } else {
+                await tx.parcel.create({
+                  data: { jobId: id, boxNumber: parcel.boxNumber, trackingNumber, shippingCost },
+                });
+              }
+            }
+
+            parcelTotal = getParcelTotal(parcels);
+            allParcelCostsKnown = parcels.length > 0 && parcels.every((parcel) => parcel.shippingCost !== undefined);
+            if (parcelTotal !== undefined) updateData.shippingCost = parcelTotal;
+          }
+
           const updatedJob = await tx.job.update({
             where: { id },
             data: updateData,
             include: {
               store: true,
               courier: true,
+              parcels: { orderBy: { boxNumber: 'asc' } },
             },
           });
 
@@ -151,7 +220,7 @@ export default async function handler(req: any, res: any) {
           }
 
           // Check if we need to create or update shipping expense
-          if (validated.shippingPaidBy === 'AGENT' && validated.shippingCost) {
+          if (validated.shippingPaidBy === 'AGENT' && allParcelCostsKnown && parcelTotal !== undefined && parcelTotal > 0) {
             const existingShippingExpense = await tx.expense.findFirst({
               where: {
                 jobId: id,
@@ -169,7 +238,7 @@ export default async function handler(req: any, res: any) {
               await tx.expense.update({
                 where: { id: existingShippingExpense.id },
                 data: {
-                  amount: validated.shippingCost,
+                  amount: parcelTotal,
                   paidBy: 'AGENT',
                   paymentDate,
                   reimbursementStatus: 'PENDING',
@@ -180,7 +249,7 @@ export default async function handler(req: any, res: any) {
                 data: {
                   jobId: id,
                   expenseType: 'SHIPPING',
-                  amount: validated.shippingCost,
+                  amount: parcelTotal,
                   paidBy: 'AGENT',
                   paymentDate,
                   reimbursementStatus: 'PENDING',
@@ -192,7 +261,7 @@ export default async function handler(req: any, res: any) {
           return updatedJob;
         });
 
-        return res.status(200).json(job);
+        return res.status(200).json(withShippingSummary(job));
       } catch (error) {
         console.error('Update job error:', error);
         if (error instanceof z.ZodError) {
@@ -270,6 +339,7 @@ export default async function handler(req: any, res: any) {
         include: {
           store: true,
           courier: true,
+          parcels: { orderBy: { boxNumber: 'asc' } },
           expenses: {
             include: {
               reimbursementAllocations: true,
@@ -300,7 +370,7 @@ export default async function handler(req: any, res: any) {
         }
 
         return {
-          ...job,
+          ...withShippingSummary(job),
           totalServicePayments,
           totalReimbursements,
         };
@@ -316,6 +386,13 @@ export default async function handler(req: any, res: any) {
   if (req.method === 'POST') {
     try {
       const validated = jobSchema.parse(req.body);
+      const { parcels: submittedParcels, ...jobFields } = validated;
+      const parcels: Array<z.infer<typeof parcelSchema>> = submittedParcels ?? Array.from(
+        { length: validated.boxesCount || 0 },
+        (_, index) => ({ boxNumber: index + 1 }),
+      );
+      const parcelTotal = getParcelTotal(parcels);
+      const allParcelCostsKnown = parcels.length > 0 && parcels.every((parcel) => parcel.shippingCost !== undefined);
 
       // Generate job reference
       const lastJob = await prisma.job.findFirst({
@@ -335,7 +412,15 @@ export default async function handler(req: any, res: any) {
       const job = await prisma.$transaction(async (tx: any) => {
         const newJob = await tx.job.create({
           data: {
-            ...validated,
+            ...jobFields,
+            shippingCost: parcelTotal ?? validated.shippingCost,
+            parcels: {
+              create: parcels.map((parcel) => ({
+                boxNumber: parcel.boxNumber,
+                trackingNumber: parcel.trackingNumber?.trim() || null,
+                shippingCost: parcel.shippingCost ?? null,
+              })),
+            },
             purchaseDate: new Date(validated.purchaseDate),
             preparationDate: validated.preparationDate ? new Date(validated.preparationDate) : null,
             shipmentDate: validated.shipmentDate ? new Date(validated.shipmentDate) : null,
@@ -344,6 +429,7 @@ export default async function handler(req: any, res: any) {
           include: {
             store: true,
             courier: true,
+            parcels: { orderBy: { boxNumber: 'asc' } },
           },
         });
 
@@ -362,12 +448,12 @@ export default async function handler(req: any, res: any) {
         }
 
         // Auto-create expense for shipping if paid by AGENT
-        if (validated.shippingPaidBy === 'AGENT' && validated.shippingCost) {
+        if (validated.shippingPaidBy === 'AGENT' && allParcelCostsKnown && parcelTotal !== undefined && parcelTotal > 0) {
           await tx.expense.create({
             data: {
               jobId: newJob.id,
               expenseType: 'SHIPPING',
-              amount: validated.shippingCost,
+              amount: parcelTotal,
               paidBy: 'AGENT',
               paymentDate: validated.shipmentDate ? new Date(validated.shipmentDate) : new Date(),
               reimbursementStatus: 'PENDING',
@@ -378,7 +464,7 @@ export default async function handler(req: any, res: any) {
         return newJob;
       });
 
-      return res.status(201).json(job);
+      return res.status(201).json(withShippingSummary(job));
     } catch (error) {
       console.error('Create job error:', error);
       if (error instanceof z.ZodError) {

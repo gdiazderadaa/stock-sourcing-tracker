@@ -12,6 +12,7 @@ interface Courier {
   id: string;
   name: string;
   active: boolean;
+  provider: 'ROYAL_MAIL' | 'EVRI' | 'OTHER';
 }
 
 export default function SettingsPage() {
@@ -26,7 +27,7 @@ export default function SettingsPage() {
   const [couriers, setCouriers] = useState<Courier[]>([]);
 
   const [newStore, setNewStore] = useState({ name: '' });
-  const [newCourier, setNewCourier] = useState({ name: '' });
+  const [newCourier, setNewCourier] = useState({ name: '', provider: 'OTHER' as Courier['provider'] });
 
   const [editingStore, setEditingStore] = useState<Store | null>(null);
   const [editingCourier, setEditingCourier] = useState<Courier | null>(null);
@@ -130,7 +131,7 @@ export default function SettingsPage() {
 
     try {
       await api.couriers.create(newCourier);
-      setNewCourier({ name: '' });
+      setNewCourier({ name: '', provider: 'OTHER' });
       loadCouriers();
     } catch (error) {
       console.error('Failed to add courier:', error);
@@ -143,7 +144,10 @@ export default function SettingsPage() {
     if (!editingCourier || !editingCourier.name) return;
 
     try {
-      await api.couriers.update(editingCourier.id, { name: editingCourier.name });
+      await api.couriers.update(editingCourier.id, {
+        name: editingCourier.name,
+        provider: editingCourier.provider,
+      });
       setEditingCourier(null);
       loadCouriers();
     } catch (error) {
@@ -217,7 +221,7 @@ export default function SettingsPage() {
 
         {/* Add new store */}
         <form onSubmit={handleAddStore} className="mb-6 space-y-4">
-          <div className="flex gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row">
             <input
               type="text"
               required
@@ -305,10 +309,19 @@ export default function SettingsPage() {
               placeholder="Courier name"
               value={newCourier.name}
               onChange={(e) =>
-                setNewCourier({ name: e.target.value })
+                setNewCourier({ ...newCourier, name: e.target.value })
               }
               className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
             />
+            <select
+              value={newCourier.provider}
+              onChange={(e) => setNewCourier({ ...newCourier, provider: e.target.value as Courier['provider'] })}
+              className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+            >
+              <option value="ROYAL_MAIL">Royal Mail</option>
+              <option value="EVRI">Evri</option>
+              <option value="OTHER">Other</option>
+            </select>
             <button
               type="submit"
               className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
@@ -324,7 +337,7 @@ export default function SettingsPage() {
           {couriers.map((courier) => (
             <div key={courier.id} className="flex items-center gap-2 p-3 bg-gray-50 rounded-lg">
               {editingCourier?.id === courier.id ? (
-                <form onSubmit={handleEditCourier} className="flex-1 flex gap-2">
+                <form onSubmit={handleEditCourier} className="flex-1 flex flex-col gap-2 sm:flex-row">
                   <input
                     type="text"
                     required
@@ -334,6 +347,15 @@ export default function SettingsPage() {
                     }
                     className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                   />
+                  <select
+                    value={editingCourier.provider}
+                    onChange={(e) => setEditingCourier({ ...editingCourier, provider: e.target.value as Courier['provider'] })}
+                    className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  >
+                    <option value="ROYAL_MAIL">Royal Mail</option>
+                    <option value="EVRI">Evri</option>
+                    <option value="OTHER">Other</option>
+                  </select>
                   <button
                     type="submit"
                     className="px-3 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors"
@@ -351,6 +373,9 @@ export default function SettingsPage() {
               ) : (
                 <>
                   <span className="flex-1">{courier.name}</span>
+                  <span className="text-sm text-gray-500">
+                    {courier.provider === 'ROYAL_MAIL' ? 'Royal Mail' : courier.provider === 'EVRI' ? 'Evri' : 'Other'}
+                  </span>
                   <button
                     onClick={() => setEditingCourier(courier)}
                     className="p-2 text-gray-600 hover:text-blue-600 transition-colors"

@@ -4,6 +4,17 @@ import { api } from '../lib/api';
 import type { Job } from '../types';
 import { ArrowLeft, Edit, Trash2, Plus } from 'lucide-react';
 
+const getTrackingUrl = (provider: string | undefined, trackingNumber: string) => {
+  const encodedTrackingNumber = encodeURIComponent(trackingNumber);
+  if (provider === 'ROYAL_MAIL') {
+    return `https://www.royalmail.com/track-your-item#/tracking-results/${encodedTrackingNumber}`;
+  }
+  if (provider === 'EVRI') {
+    return `https://www.evri.com/track/parcel/${encodedTrackingNumber}`;
+  }
+  return undefined;
+};
+
 export default function JobDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -349,7 +360,7 @@ export default function JobDetail() {
       )}
 
       {/* Shipping Details */}
-      {(job.shipmentDate || job.courierId) && (
+      {(job.shipmentDate || job.courierId || job.parcels?.length || job.shippingCost != null) && (
         <div className="bg-white rounded-lg shadow p-6">
           <h2 className="text-lg font-semibold mb-4">Shipping Details</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -366,13 +377,10 @@ export default function JobDetail() {
               <div className="font-medium">{job.courier?.name || '-'}</div>
             </div>
             <div>
-              <span className="text-sm text-gray-600">Tracking:</span>
-              <div className="font-medium">{job.trackingNumber || '-'}</div>
-            </div>
-            <div>
-              <span className="text-sm text-gray-600">Cost:</span>
+              <span className="text-sm text-gray-600">Shipping Cost Total:</span>
               <div className="font-medium">
-                {job.shippingCost ? `£${Number(job.shippingCost).toFixed(2)}` : '-'}
+                {job.shippingCost != null ? `£${Number(job.shippingCost).toFixed(2)}` : 'Not provided'}
+                {job.shippingCostIsPartial && <span className="ml-2 text-sm font-normal text-amber-700">Partial</span>}
               </div>
             </div>
             {job.shippingPaidBy && (
@@ -382,6 +390,43 @@ export default function JobDetail() {
               </div>
             )}
           </div>
+          {!!job.parcels?.length && (
+            <div className="mt-5 border-t border-gray-100 pt-4">
+              <h3 className="text-sm font-semibold text-gray-800 mb-3">Boxes</h3>
+              <div className="divide-y divide-gray-100">
+                {job.parcels.map((parcel) => {
+                  const trackingUrl = parcel.trackingNumber
+                    ? getTrackingUrl(job.courier?.provider, parcel.trackingNumber)
+                    : undefined;
+
+                  return (
+                    <div key={parcel.id} className="grid grid-cols-1 md:grid-cols-3 gap-3 py-3">
+                      <div>
+                        <span className="text-sm text-gray-600">Box {parcel.boxNumber}</span>
+                        <div className="font-medium break-all">{parcel.trackingNumber || 'No tracking number'}</div>
+                        {parcel.trackingStatus && <div className="text-sm text-gray-600">{parcel.trackingStatus}</div>}
+                      </div>
+                      <div>
+                        <span className="text-sm text-gray-600">Shipping Cost</span>
+                        <div className="font-medium">
+                          {parcel.shippingCost != null ? `£${Number(parcel.shippingCost).toFixed(2)}` : 'Not provided'}
+                        </div>
+                      </div>
+                      <div className="md:text-right">
+                        {trackingUrl ? (
+                          <a href={trackingUrl} target="_blank" rel="noreferrer" className="text-sm font-medium text-blue-700 hover:text-blue-900 underline">
+                            Track with {job.courier?.name}
+                          </a>
+                        ) : parcel.trackingNumber ? (
+                          <span className="text-sm text-gray-500">Carrier tracking link unavailable</span>
+                        ) : null}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           {job.shippingIncident && (
             <div className="mt-4 p-3 bg-orange-50 border border-orange-200 rounded-lg">
               <div className="font-medium text-orange-800">Shipping Incident</div>

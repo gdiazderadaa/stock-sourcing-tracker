@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 const courierSchema = z.object({
   name: z.string().min(1),
+  provider: z.enum(['ROYAL_MAIL', 'EVRI', 'OTHER']).default('OTHER'),
   active: z.boolean().default(true),
 });
 

@@ -1,9 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api } from '../lib/api';
-import type { Store } from '../types';
+import type { Parcel, Store } from '../types';
 import type { Courier } from '../types';
 import { ArrowLeft, Save } from 'lucide-react';
+
+interface ParcelDraft {
+  trackingNumber: string;
+  shippingCost: string;
+}
 
 export default function JobForm() {
   const { id } = useParams();
@@ -27,8 +32,8 @@ export default function JobForm() {
     boxesCount: '',
     shipmentDate: '',
     courierId: '',
-    trackingNumber: '',
-    shippingCost: '',
+    parcels: [] as ParcelDraft[],
+    legacyShippingCost: '',
     shippingPaidBy: '' as 'AGENT' | 'RESELLER' | '',
     shippingIncident: false,
     shippingIncidentNotes: '',
@@ -70,8 +75,13 @@ export default function JobForm() {
             ? new Date(jobData.shipmentDate).toISOString().split('T')[0]
             : '',
           courierId: jobData.courierId || '',
-          trackingNumber: jobData.trackingNumber || '',
-          shippingCost: jobData.shippingCost?.toString() || '',
+          parcels: jobData.parcels?.length
+            ? jobData.parcels.map((parcel: Parcel) => ({
+                trackingNumber: parcel.trackingNumber || '',
+                shippingCost: parcel.shippingCost?.toString() || '',
+              }))
+            : Array.from({ length: jobData.boxesCount || 0 }, () => ({ trackingNumber: '', shippingCost: '' })),
+          legacyShippingCost: jobData.shippingCost?.toString() || '',
           shippingPaidBy: jobData.shippingPaidBy || '',
           shippingIncident: jobData.shippingIncident,
           shippingIncidentNotes: jobData.shippingIncidentNotes || '',
@@ -107,7 +117,11 @@ export default function JobForm() {
         purchaseIncident: formData.purchaseIncident,
         purchaseIncidentNotes: formData.purchaseIncidentNotes || undefined,
         boxesCount: formData.boxesCount ? Number(formData.boxesCount) : undefined,
-        shippingCost: formData.shippingCost ? Number(formData.shippingCost) : undefined,
+        parcels: formData.parcels.map((parcel, index) => ({
+          boxNumber: index + 1,
+          trackingNumber: parcel.trackingNumber || undefined,
+          shippingCost: parcel.shippingCost !== '' ? Number(parcel.shippingCost) : undefined,
+        })),
         shippingIncident: formData.shippingIncident,
         shippingIncidentNotes: formData.shippingIncidentNotes || undefined,
         shipmentNotes: formData.shipmentNotes || undefined,
@@ -128,9 +142,6 @@ export default function JobForm() {
       }
       if (formData.courierId) {
         data.courierId = formData.courierId;
-      }
-      if (formData.trackingNumber) {
-        data.trackingNumber = formData.trackingNumber;
       }
       if (formData.shippingPaidBy) {
         data.shippingPaidBy = formData.shippingPaidBy;
@@ -154,6 +165,15 @@ export default function JobForm() {
   if (loading) {
     return <div className="text-center py-12">Loading...</div>;
   }
+
+  const pricedParcels = formData.parcels.filter((parcel) => parcel.shippingCost !== '');
+  const enteredShippingTotal = pricedParcels.reduce((total, parcel) => total + Number(parcel.shippingCost), 0);
+  const displayedShippingTotal = pricedParcels.length
+    ? enteredShippingTotal
+    : formData.legacyShippingCost !== ''
+      ? Number(formData.legacyShippingCost)
+      : undefined;
+  const shippingTotalIsPartial = pricedParcels.length > 0 && pricedParcels.length < formData.parcels.length;
 
   return (
     <div className="space-y-6">
@@ -308,9 +328,17 @@ export default function JobForm() {
                 type="number"
                 min="1"
                 value={formData.boxesCount}
-                onChange={(e) =>
-                  setFormData({ ...formData, boxesCount: e.target.value })
-                }
+                onChange={(e) => {
+                  const boxesCount = e.target.value;
+                  const count = Number(boxesCount) || 0;
+                  setFormData((current) => ({
+                    ...current,
+                    boxesCount,
+                    parcels: Array.from({ length: count }, (_, index) =>
+                      current.parcels[index] || { trackingNumber: '', shippingCost: '' },
+                    ),
+                  }));
+                }}
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
               />
             </div>
@@ -355,34 +383,6 @@ export default function JobForm() {
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
-                Tracking Number
-              </label>
-              <input
-                type="text"
-                value={formData.trackingNumber}
-                onChange={(e) =>
-                  setFormData({ ...formData, trackingNumber: e.target.value })
-                }
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Shipping Cost (£)
-              </label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                value={formData.shippingCost}
-                onChange={(e) =>
-                  setFormData({ ...formData, shippingCost: e.target.value })
-                }
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
                 Shipping Paid By
               </label>
               <select
@@ -397,6 +397,56 @@ export default function JobForm() {
                 <option value="RESELLER">Reseller</option>
               </select>
             </div>
+          </div>
+          {formData.parcels.length > 0 && (
+            <div className="mt-6 space-y-3">
+              <h3 className="text-sm font-semibold text-gray-800">Boxes</h3>
+              {formData.parcels.map((parcel, index) => (
+                <div key={index} className="grid grid-cols-1 md:grid-cols-[1fr_180px] gap-3 items-end border-t border-gray-100 pt-3">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Box {index + 1} Tracking Number
+                    </label>
+                    <input
+                      type="text"
+                      value={parcel.trackingNumber}
+                      onChange={(e) => setFormData((current) => ({
+                        ...current,
+                        parcels: current.parcels.map((item, itemIndex) =>
+                          itemIndex === index ? { ...item, trackingNumber: e.target.value } : item,
+                        ),
+                      }))}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Box {index + 1} Shipping Cost (£)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={parcel.shippingCost}
+                      onChange={(e) => setFormData((current) => ({
+                        ...current,
+                        parcels: current.parcels.map((item, itemIndex) =>
+                          itemIndex === index ? { ...item, shippingCost: e.target.value } : item,
+                        ),
+                      }))}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="mt-4 border-t border-gray-100 pt-4">
+            <span className="block text-sm font-medium text-gray-700">Shipping Cost Total</span>
+            <span className="font-semibold text-gray-900">
+              {displayedShippingTotal === undefined ? 'Not provided' : `£${displayedShippingTotal.toFixed(2)}`}
+              {shippingTotalIsPartial && <span className="ml-2 text-sm font-normal text-amber-700">Partial</span>}
+            </span>
           </div>
           <div className="mt-4">
             <label className="flex items-center gap-2">
