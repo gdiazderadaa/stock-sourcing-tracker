@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api } from '../lib/api';
-import type { Parcel, Store } from '../types';
+import type { JobStatus, Parcel, Store } from '../types';
 import type { Courier } from '../types';
 import { ArrowLeft, Save } from 'lucide-react';
 
@@ -38,7 +38,7 @@ export default function JobForm() {
     shippingIncident: false,
     shippingIncidentNotes: '',
     shipmentNotes: '',
-    status: 'PURCHASED' as const,
+    status: 'PURCHASED' as JobStatus,
     agreedServiceFee: 10,
     generalNotes: '',
   });
@@ -176,7 +176,7 @@ export default function JobForm() {
   const shippingTotalIsPartial = pricedParcels.length > 0 && pricedParcels.length < formData.parcels.length;
 
   return (
-    <div className="space-y-6">
+    <div className="w-full min-w-0 space-y-6">
       <div className="flex items-center gap-4">
         <button
           onClick={() => navigate('/jobs')}
@@ -191,7 +191,7 @@ export default function JobForm() {
 
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* Purchase Details */}
-        <section className="bg-white rounded-lg shadow p-6">
+        <section className="min-w-0 bg-white rounded-lg shadow p-4 sm:p-6">
           <h2 className="text-lg font-semibold mb-4">Purchase Details</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
@@ -304,7 +304,7 @@ export default function JobForm() {
         </section>
 
         {/* Preparation Details */}
-        <section className="bg-white rounded-lg shadow p-6">
+        <section className="min-w-0 bg-white rounded-lg shadow p-4 sm:p-6">
           <h2 className="text-lg font-semibold mb-4">Preparation Details</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
@@ -346,7 +346,7 @@ export default function JobForm() {
         </section>
 
         {/* Shipping Details */}
-        <section className="bg-white rounded-lg shadow p-6">
+        <section className="min-w-0 bg-white rounded-lg shadow p-4 sm:p-6">
           <h2 className="text-lg font-semibold mb-4">Shipping Details</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
@@ -491,7 +491,7 @@ export default function JobForm() {
         </section>
 
         {/* Status and Service Fee */}
-        <section className="bg-white rounded-lg shadow p-6">
+        <section className="min-w-0 bg-white rounded-lg shadow p-4 sm:p-6">
           <h2 className="text-lg font-semibold mb-4">Status & Service Fee</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
@@ -510,8 +510,9 @@ export default function JobForm() {
               >
                 <option value="PURCHASED">Purchased</option>
                 <option value="PREPARING">Preparing</option>
-                <option value="READY_TO_SHIP">Ready to Ship</option>
-                <option value="SHIPPED">Shipped</option>
+                {formData.status === 'SHIPPED' && (
+                  <option value="SHIPPED" disabled>Shipped (set by shipment action)</option>
+                )}
                 <option value="COMPLETED">Completed</option>
               </select>
             </div>
@@ -552,11 +553,11 @@ export default function JobForm() {
         </section>
 
         {/* Submit Button */}
-        <div className="flex justify-end">
+        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
           <button
             type="submit"
             disabled={saving}
-            className="flex items-center gap-2 px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex w-full items-center justify-center gap-2 px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed sm:w-auto"
           >
             <Save className="w-5 h-5" />
             {saving ? 'Saving...' : isEdit ? 'Update Job' : 'Create Job'}

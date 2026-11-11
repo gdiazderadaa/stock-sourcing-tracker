@@ -5,6 +5,7 @@ A lightweight, responsive web application for managing stock sourcing jobs for a
 ## Features
 
 - **Job Management**: Create, track, and manage sourcing jobs from purchase to completion
+- **Shipment Workflow**: Register shipment date, courier, tracking numbers, and per-box costs directly from a job
 - **Financial Tracking**: Separate tracking of purchase expenses, shipping expenses, and service fees
 - **Reimbursement System**: Record reimbursements with flexible allocations across multiple jobs
 - **Dashboard**: Overview of metrics, recent activity, and items requiring attention
@@ -168,6 +169,7 @@ This will run both the frontend and API routes locally.
 - Each parcel belongs to one job and represents one box
 - Parcel shipping costs are optional; the job's shipping total is calculated from known parcel costs and can be partial
 - Tracking links open the Royal Mail or Evri website when the courier provider or courier name identifies that carrier; carrier statuses are not synchronized automatically
+- Job statuses move from purchased to preparing to shipped, then completed. Registering a shipment records its details and changes the status to shipped in one action; there is no separate ready-to-ship status.
 - Each job can have multiple expenses (purchase and shipping)
 - Each job can have multiple gift cards
 - Each job can have multiple service payments

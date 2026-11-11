@@ -49,7 +49,7 @@ const jobSchema = z.object({
   shippingIncident: z.boolean().default(false),
   shippingIncidentNotes: z.string().optional(),
   shipmentNotes: z.string().optional(),
-  status: z.enum(['PURCHASED', 'PREPARING', 'READY_TO_SHIP', 'SHIPPED', 'COMPLETED']).default('PURCHASED'),
+  status: z.enum(['PURCHASED', 'PREPARING', 'SHIPPED', 'COMPLETED']).default('PURCHASED'),
   agreedServiceFee: z.number(),
   generalNotes: z.string().optional(),
 });
@@ -72,7 +72,7 @@ const jobUpdateSchema = z.object({
   shippingIncident: z.boolean().optional(),
   shippingIncidentNotes: z.string().optional(),
   shipmentNotes: z.string().optional(),
-  status: z.enum(['PURCHASED', 'PREPARING', 'READY_TO_SHIP', 'SHIPPED', 'COMPLETED']).optional(),
+  status: z.enum(['PURCHASED', 'PREPARING', 'SHIPPED', 'COMPLETED']).optional(),
   agreedServiceFee: z.number().optional(),
   generalNotes: z.string().optional(),
 });

@@ -102,7 +102,6 @@ export default function Jobs() {
     const colors: Record<string, string> = {
       PURCHASED: 'bg-blue-100 text-blue-800',
       PREPARING: 'bg-yellow-100 text-yellow-800',
-      READY_TO_SHIP: 'bg-purple-100 text-purple-800',
       SHIPPED: 'bg-green-100 text-green-800',
       COMPLETED: 'bg-gray-100 text-gray-800',
     };
@@ -148,7 +147,6 @@ export default function Jobs() {
             <option value="">All Statuses</option>
             <option value="PURCHASED">Purchased</option>
             <option value="PREPARING">Preparing</option>
-            <option value="READY_TO_SHIP">Ready to Ship</option>
             <option value="SHIPPED">Shipped</option>
             <option value="COMPLETED">Completed</option>
           </select>

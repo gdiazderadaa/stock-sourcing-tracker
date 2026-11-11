@@ -94,7 +94,7 @@ export interface Reimbursement {
   allocations?: ReimbursementAllocation[];
 }
 
-export type JobStatus = 'PURCHASED' | 'PREPARING' | 'READY_TO_SHIP' | 'SHIPPED' | 'COMPLETED';
+export type JobStatus = 'PURCHASED' | 'PREPARING' | 'SHIPPED' | 'COMPLETED';
 
 export interface Job {
   id: string;

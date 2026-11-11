@@ -1,8 +1,28 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { api } from '../lib/api';
-import type { Job } from '../types';
-import { ArrowLeft, Edit, Trash2, Plus } from 'lucide-react';
+import type { Courier, Job } from '../types';
+import { ArrowLeft, Edit, Trash2, Plus, Save, X } from 'lucide-react';
+
+interface ShipmentParcelDraft {
+  trackingNumber: string;
+  shippingCost: string;
+}
+
+interface ShipmentDraft {
+  shipmentDate: string;
+  courierId: string;
+  boxesCount: string;
+  parcels: ShipmentParcelDraft[];
+  shipmentNotes: string;
+}
+
+const getTodayDate = () => {
+  const today = new Date();
+  const month = String(today.getMonth() + 1).padStart(2, '0');
+  const day = String(today.getDate()).padStart(2, '0');
+  return `${today.getFullYear()}-${month}-${day}`;
+};
 
 const getTrackingUrl = (provider: string | undefined, courierName: string | undefined, trackingNumber: string) => {
   const courier = `${provider ?? ''} ${courierName ?? ''}`.toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -22,6 +42,16 @@ export default function JobDetail() {
 
   const [job, setJob] = useState<Job | null>(null);
   const [loading, setLoading] = useState(true);
+  const [couriers, setCouriers] = useState<Courier[]>([]);
+  const [showShipmentEditor, setShowShipmentEditor] = useState(false);
+  const [savingShipment, setSavingShipment] = useState(false);
+  const [shipmentDraft, setShipmentDraft] = useState<ShipmentDraft>({
+    shipmentDate: getTodayDate(),
+    courierId: '',
+    boxesCount: '',
+    parcels: [],
+    shipmentNotes: '',
+  });
   const [showAddPayment, setShowAddPayment] = useState(false);
   const [showAddReimbursement, setShowAddReimbursement] = useState(false);
   const [showAddExpense, setShowAddExpense] = useState(false);
@@ -43,6 +73,72 @@ export default function JobDetail() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const openShipmentEditor = async () => {
+    if (!job) return;
+    try {
+      const courierOptions = await api.couriers.list();
+      setCouriers(courierOptions);
+      const parcels = job.parcels?.map((parcel) => ({
+        trackingNumber: parcel.trackingNumber || '',
+        shippingCost: parcel.shippingCost?.toString() || '',
+      })) || [];
+      const boxCount = Math.max(job.boxesCount || 0, parcels.length);
+      setShipmentDraft({
+        shipmentDate: job.shipmentDate
+          ? new Date(job.shipmentDate).toISOString().split('T')[0]
+          : getTodayDate(),
+        courierId: job.courierId || '',
+        boxesCount: boxCount ? String(boxCount) : '',
+        parcels: Array.from({ length: boxCount }, (_, index) =>
+          parcels[index] || { trackingNumber: '', shippingCost: '' },
+        ),
+        shipmentNotes: job.shipmentNotes || '',
+      });
+      setShowShipmentEditor(true);
+    } catch (error) {
+      console.error('Failed to load couriers:', error);
+      alert('Unable to load couriers. Please try again.');
+    }
+  };
+
+  const handleSaveShipment = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!job) return;
+    setSavingShipment(true);
+    try {
+      const updatedJob = await api.jobs.update(job.id, {
+        shipmentDate: shipmentDraft.shipmentDate,
+        courierId: shipmentDraft.courierId,
+        boxesCount: Number(shipmentDraft.boxesCount),
+        parcels: shipmentDraft.parcels.map((parcel, index) => ({
+          boxNumber: index + 1,
+          trackingNumber: parcel.trackingNumber.trim() || undefined,
+          shippingCost: parcel.shippingCost !== '' ? Number(parcel.shippingCost) : undefined,
+        })),
+        shipmentNotes: shipmentDraft.shipmentNotes.trim(),
+        status: job.status === 'COMPLETED' ? 'COMPLETED' : 'SHIPPED',
+      });
+      setJob(updatedJob);
+      setShowShipmentEditor(false);
+    } catch (error) {
+      console.error('Failed to save shipment:', error);
+      alert('Unable to save shipment details. Please try again.');
+    } finally {
+      setSavingShipment(false);
+    }
+  };
+
+  const updateShipmentBoxCount = (value: string) => {
+    const count = Number(value) || 0;
+    setShipmentDraft((current) => ({
+      ...current,
+      boxesCount: value,
+      parcels: Array.from({ length: count }, (_, index) =>
+        current.parcels[index] || { trackingNumber: '', shippingCost: '' },
+      ),
+    }));
   };
 
   const handleDelete = async () => {
@@ -241,7 +337,6 @@ export default function JobDetail() {
     const colors: Record<string, string> = {
       PURCHASED: 'bg-blue-100 text-blue-800',
       PREPARING: 'bg-yellow-100 text-yellow-800',
-      READY_TO_SHIP: 'bg-purple-100 text-purple-800',
       SHIPPED: 'bg-green-100 text-green-800',
       COMPLETED: 'bg-gray-100 text-gray-800',
     };
@@ -263,7 +358,7 @@ export default function JobDetail() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-4">
           <button
             onClick={() => navigate('/jobs')}
@@ -282,17 +377,17 @@ export default function JobDetail() {
             </span>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex w-full gap-2 sm:w-auto">
           <Link
             to={`/jobs/${job.id}/edit`}
-            className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+            className="flex flex-1 items-center justify-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors sm:flex-none"
           >
             <Edit className="w-4 h-4" />
             Edit
           </Link>
           <button
             onClick={handleDelete}
-            className="flex items-center gap-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors"
+            className="flex flex-1 items-center justify-center gap-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors sm:flex-none"
           >
             <Trash2 className="w-4 h-4" />
             Delete
@@ -361,9 +456,19 @@ export default function JobDetail() {
       )}
 
       {/* Shipping Details */}
-      {(job.shipmentDate || job.courierId || job.parcels?.length || job.shippingCost != null) && (
-        <div className="bg-white rounded-lg shadow p-6">
-          <h2 className="text-lg font-semibold mb-4">Shipping Details</h2>
+        <div className="min-w-0 bg-white rounded-lg shadow p-4 sm:p-6">
+          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <h2 className="text-lg font-semibold">Shipping Details</h2>
+            <button
+              type="button"
+              onClick={openShipmentEditor}
+              className="w-full rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 sm:w-auto"
+            >
+              {job.status === 'SHIPPED' || job.status === 'COMPLETED'
+                ? 'Edit shipping details'
+                : 'Register shipment'}
+            </button>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <span className="text-sm text-gray-600">Date:</span>
@@ -440,31 +545,33 @@ export default function JobDetail() {
               <div className="text-sm">{job.shipmentNotes}</div>
             </div>
           )}
+          {!job.shipmentDate && !job.courierId && !job.parcels?.length && (
+            <p className="text-sm text-gray-600">Add shipment information when the job has been dispatched.</p>
+          )}
         </div>
-      )}
 
       {/* Expenses */}
       <div className="bg-white rounded-lg shadow p-6">
-        <div className="flex items-center justify-between mb-4">
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-lg font-semibold">Expenses</h2>
-          <div className="flex gap-2">
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
             <button
               onClick={() => handleAddExpense('PURCHASE')}
-              className="flex items-center gap-2 px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm"
+              className="flex w-full items-center justify-center gap-2 px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm sm:w-auto"
             >
               <Plus className="w-4 h-4" />
               Add Purchase
             </button>
             <button
               onClick={() => handleAddExpense('SHIPPING')}
-              className="flex items-center gap-2 px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm"
+              className="flex w-full items-center justify-center gap-2 px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm sm:w-auto"
             >
               <Plus className="w-4 h-4" />
               Add Shipping
             </button>
             <button
               onClick={() => setShowAddReimbursement(true)}
-              className="flex items-center gap-2 px-3 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors text-sm"
+              className="flex w-full items-center justify-center gap-2 px-3 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors text-sm sm:w-auto"
             >
               <Plus className="w-4 h-4" />
               Record Reimbursement
@@ -882,6 +989,145 @@ export default function JobDetail() {
                   className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
                 >
                   Add Expense
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {showShipmentEditor && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4">
+          <div className="max-h-[95vh] w-full max-w-2xl overflow-y-auto rounded-t-xl bg-white shadow-xl sm:max-h-[90vh] sm:rounded-xl">
+            <form onSubmit={handleSaveShipment} className="space-y-5 p-4 sm:p-6">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h2 className="text-xl font-semibold text-gray-900">
+                    {job.status === 'SHIPPED' || job.status === 'COMPLETED'
+                      ? 'Edit shipping details'
+                      : 'Register shipment'}
+                  </h2>
+                  <p className="mt-1 text-sm text-gray-600">
+                    {job.status === 'COMPLETED'
+                      ? 'Update shipment details. The completed status will be preserved.'
+                      : job.status === 'SHIPPED'
+                        ? 'Update shipment details. Tracking numbers can be added or corrected at any time.'
+                        : 'Saving these details will mark the job as shipped. Tracking numbers can be added later.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowShipmentEditor(false)}
+                  aria-label="Close shipment form"
+                  className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="min-w-0">
+                  <label className="mb-1 block text-sm font-medium text-gray-700">Shipment date *</label>
+                  <input
+                    type="date"
+                    required
+                    value={shipmentDraft.shipmentDate}
+                    onChange={(event) => setShipmentDraft({ ...shipmentDraft, shipmentDate: event.target.value })}
+                    className="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <label className="mb-1 block text-sm font-medium text-gray-700">Courier *</label>
+                  <select
+                    required
+                    value={shipmentDraft.courierId}
+                    onChange={(event) => setShipmentDraft({ ...shipmentDraft, courierId: event.target.value })}
+                    className="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="">Select a courier</option>
+                    {couriers.map((courier) => (
+                      <option key={courier.id} value={courier.id}>{courier.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="min-w-0">
+                  <label className="mb-1 block text-sm font-medium text-gray-700">Number of boxes *</label>
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    value={shipmentDraft.boxesCount}
+                    onChange={(event) => updateShipmentBoxCount(event.target.value)}
+                    className="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+              </div>
+
+              {shipmentDraft.parcels.map((parcel, index) => (
+                <div key={index} className="grid min-w-0 grid-cols-1 gap-3 rounded-lg border border-gray-200 p-3 sm:grid-cols-2">
+                  <div className="min-w-0">
+                    <label className="mb-1 block text-sm font-medium text-gray-700">Box {index + 1} tracking number</label>
+                    <input
+                      type="text"
+                      value={parcel.trackingNumber}
+                      onChange={(event) => setShipmentDraft((current) => ({
+                        ...current,
+                        parcels: current.parcels.map((item, itemIndex) =>
+                          itemIndex === index ? { ...item, trackingNumber: event.target.value } : item,
+                        ),
+                      }))}
+                      className="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <label className="mb-1 block text-sm font-medium text-gray-700">Box {index + 1} shipping cost (£)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={parcel.shippingCost}
+                      onChange={(event) => setShipmentDraft((current) => ({
+                        ...current,
+                        parcels: current.parcels.map((item, itemIndex) =>
+                          itemIndex === index ? { ...item, shippingCost: event.target.value } : item,
+                        ),
+                      }))}
+                      className="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                </div>
+              ))}
+
+              <div className="min-w-0">
+                <label className="mb-1 block text-sm font-medium text-gray-700">Shipment notes</label>
+                <textarea
+                  rows={2}
+                  value={shipmentDraft.shipmentNotes}
+                  onChange={(event) => setShipmentDraft({ ...shipmentDraft, shipmentNotes: event.target.value })}
+                  className="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+
+              <div className="flex flex-col-reverse gap-3 border-t border-gray-100 pt-4 sm:flex-row sm:justify-end">
+                <button
+                  type="button"
+                  onClick={() => setShowShipmentEditor(false)}
+                  className="w-full rounded-lg border border-gray-300 px-4 py-2 hover:bg-gray-50 sm:w-auto"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingShipment}
+                  className="flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+                >
+                  <Save className="h-4 w-4" />
+                  {savingShipment
+                    ? 'Saving...'
+                    : job.status === 'COMPLETED'
+                      ? 'Save shipment details'
+                      : job.status === 'SHIPPED'
+                        ? 'Save changes'
+                        : 'Save and mark as shipped'}
                 </button>
               </div>
             </form>
