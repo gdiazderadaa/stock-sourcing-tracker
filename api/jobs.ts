@@ -31,6 +31,28 @@ const withShippingSummary = (job: any) => {
   };
 };
 
+const getExpenseReimbursementStatus = (expense: any) => {
+  if (expense.paidBy !== 'AGENT') return 'NOT_REQUIRED';
+
+  const reimbursed = (expense.reimbursementAllocations || []).reduce(
+    (total: number, allocation: any) => total + Number(allocation.allocatedAmount),
+    0,
+  );
+  const outstanding = Number(expense.amount) - reimbursed;
+
+  if (outstanding <= 0.01) return 'FULLY_REIMBURSED';
+  if (reimbursed > 0) return 'PARTIALLY_REIMBURSED';
+  return 'PENDING';
+};
+
+const withExpenseReimbursementStatuses = (job: any) => ({
+  ...job,
+  expenses: job.expenses?.map((expense: any) => ({
+    ...expense,
+    reimbursementStatus: getExpenseReimbursementStatus(expense),
+  })),
+});
+
 const jobSchema = z.object({
   purchaseDate: z.string(),
   storeId: z.string(),
@@ -115,7 +137,7 @@ export default async function handler(req: any, res: any) {
         }
 
         console.log('GET /api/jobs - Job found:', job.jobReference);
-        return res.status(200).json(withShippingSummary(job));
+        return res.status(200).json(withExpenseReimbursementStatuses(withShippingSummary(job)));
       } catch (error) {
         console.error('Get job error:', error);
         return res.status(500).json({ error: 'Internal server error' });
@@ -202,7 +224,6 @@ export default async function handler(req: any, res: any) {
                   amount: validated.purchaseAmount,
                   paidBy: 'AGENT',
                   paymentDate,
-                  reimbursementStatus: 'PENDING',
                 },
               });
             } else {
@@ -241,7 +262,6 @@ export default async function handler(req: any, res: any) {
                   amount: parcelTotal,
                   paidBy: 'AGENT',
                   paymentDate,
-                  reimbursementStatus: 'PENDING',
                 },
               });
             } else {
@@ -261,7 +281,7 @@ export default async function handler(req: any, res: any) {
           return updatedJob;
         });
 
-        return res.status(200).json(withShippingSummary(job));
+        return res.status(200).json(withExpenseReimbursementStatuses(withShippingSummary(job)));
       } catch (error) {
         console.error('Update job error:', error);
         if (error instanceof z.ZodError) {
@@ -369,11 +389,11 @@ export default async function handler(req: any, res: any) {
           });
         }
 
-        return {
+        return withExpenseReimbursementStatuses({
           ...withShippingSummary(job),
           totalServicePayments,
           totalReimbursements,
-        };
+        });
       });
 
       return res.status(200).json(jobsWithStatus);

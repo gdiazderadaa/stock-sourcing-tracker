@@ -366,7 +366,7 @@ export default function JobDetail() {
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
-          <div>
+          <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-2xl font-bold text-gray-900">{job.jobReference}</h1>
             <span
               className={`px-2 py-1 text-xs font-medium rounded-full ${getStatusColor(

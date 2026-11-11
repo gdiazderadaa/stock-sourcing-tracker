@@ -175,6 +175,7 @@ This will run both the frontend and API routes locally.
 - Each job can have multiple service payments
 - Each reimbursement can allocate to multiple expenses
 - Each expense can receive allocations from multiple reimbursements
+- Reimbursement status is derived from the expense's allocated reimbursement amounts; the allocations are the source of truth.
 
 ## Vercel Deployment
 

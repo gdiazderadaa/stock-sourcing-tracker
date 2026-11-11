@@ -1,7 +1,7 @@
 CREATE TYPE "JobStatus_new" AS ENUM ('PURCHASED', 'PREPARING', 'SHIPPED', 'COMPLETED');
 
-ALTER TABLE "jobs" ALTER COLUMN "status" DROP DEFAULT;
-ALTER TABLE "jobs"
+ALTER TABLE "Job" ALTER COLUMN "status" DROP DEFAULT;
+ALTER TABLE "Job"
   ALTER COLUMN "status" TYPE "JobStatus_new"
   USING (
     CASE
@@ -9,7 +9,7 @@ ALTER TABLE "jobs"
       ELSE "status"::text
     END
   )::"JobStatus_new";
-ALTER TABLE "jobs" ALTER COLUMN "status" SET DEFAULT 'PURCHASED';
+ALTER TABLE "Job" ALTER COLUMN "status" SET DEFAULT 'PURCHASED';
 
 DROP TYPE "JobStatus";
 ALTER TYPE "JobStatus_new" RENAME TO "JobStatus";

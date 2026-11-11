@@ -85,6 +85,7 @@ The current Prisma schema does not define `User` or `Session` models. Do not add
 - The shipment total is derived from parcel costs by the jobs API. Costs are optional; a total based on only some known costs is marked partial.
 - The current UI links Royal Mail and Evri tracking numbers to the carrier websites when either the courier provider or courier name identifies that carrier. It does not poll either carrier API or synchronize tracking status automatically.
 - Job statuses move from purchased to preparing to shipped, then completed. Registering or editing shipment details is a focused action on the job detail page; shipment registration changes the status to shipped.
+- Reimbursement allocations are the source of truth for expense reimbursement status. When displaying status, derive it from the allocated total rather than trusting a potentially stale stored status.
 
 ## Database Change Workflow
 
