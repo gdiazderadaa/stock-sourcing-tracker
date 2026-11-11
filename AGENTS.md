@@ -83,7 +83,7 @@ The current Prisma schema does not define `User` or `Session` models. Do not add
 - `Parcel` represents one box and belongs to one `Job`. It owns that box's optional `trackingNumber`, optional `shippingCost`, and tracking status fields.
 - Keep courier/provider data on `Job`/`Courier`; do not duplicate it on `Parcel`.
 - The shipment total is derived from parcel costs by the jobs API. Costs are optional; a total based on only some known costs is marked partial.
-- The current UI links Royal Mail and Evri tracking numbers to the carrier websites. It does not poll either carrier API or synchronize tracking status automatically.
+- The current UI links Royal Mail and Evri tracking numbers to the carrier websites when either the courier provider or courier name identifies that carrier. It does not poll either carrier API or synchronize tracking status automatically.
 
 ## Database Change Workflow
 

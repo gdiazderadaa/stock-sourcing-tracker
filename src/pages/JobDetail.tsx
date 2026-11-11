@@ -4,12 +4,13 @@ import { api } from '../lib/api';
 import type { Job } from '../types';
 import { ArrowLeft, Edit, Trash2, Plus } from 'lucide-react';
 
-const getTrackingUrl = (provider: string | undefined, trackingNumber: string) => {
+const getTrackingUrl = (provider: string | undefined, courierName: string | undefined, trackingNumber: string) => {
+  const courier = `${provider ?? ''} ${courierName ?? ''}`.toUpperCase().replace(/[^A-Z0-9]/g, '');
   const encodedTrackingNumber = encodeURIComponent(trackingNumber);
-  if (provider === 'ROYAL_MAIL') {
+  if (courier.includes('ROYALMAIL')) {
     return `https://www.royalmail.com/track-your-item#/tracking-results/${encodedTrackingNumber}`;
   }
-  if (provider === 'EVRI') {
+  if (courier.includes('EVRI')) {
     return `https://www.evri.com/track/parcel/${encodedTrackingNumber}`;
   }
   return undefined;
@@ -396,7 +397,7 @@ export default function JobDetail() {
               <div className="divide-y divide-gray-100">
                 {job.parcels.map((parcel) => {
                   const trackingUrl = parcel.trackingNumber
-                    ? getTrackingUrl(job.courier?.provider, parcel.trackingNumber)
+                    ? getTrackingUrl(job.courier?.provider, job.courier?.name, parcel.trackingNumber)
                     : undefined;
 
                   return (
