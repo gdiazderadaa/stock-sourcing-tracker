@@ -9,7 +9,7 @@ A lightweight, responsive web application for managing stock sourcing jobs for a
 - **Reimbursement System**: Record reimbursements with flexible allocations across multiple jobs
 - **Dashboard**: Overview of metrics, recent activity, and items requiring attention
 - **Mobile-First Design**: Responsive layout with sidebar navigation on desktop and bottom navigation on mobile
-- **Secure Authentication**: Session-based authentication for single-user access
+- **Authentication**: Single-user login using environment credentials and a bearer token
 
 ## Tech Stack
 
@@ -24,17 +24,12 @@ A lightweight, responsive web application for managing stock sourcing jobs for a
 ## Project Structure
 
 ```
-stock-sourcing-tracker/
-├── api/                    # Serverless API routes
-│   ├── auth/              # Authentication endpoints
-│   ├── jobs/              # Job CRUD operations
-│   ├── expenses/          # Expense management
-│   ├── reimbursements/    # Reimbursement transactions
-│   ├── settings/          # Application settings
-│   └── lib/               # Shared backend utilities
+├── api/                    # Individual Vercel API handlers
+├── api-lib/                # Shared API utilities and Prisma client
 ├── prisma/
-│   ├── schema.prisma      # Database schema
-│   └── seed.ts            # Database seeding script
+│   ├── schema.prisma       # Database schema
+│   ├── migrations/         # Active, versioned migrations
+│   └── seed.ts             # Database seeding script
 ├── src/
 │   ├── components/        # React components
 │   ├── lib/              # Frontend utilities
@@ -55,19 +50,14 @@ Create a `.env` file in the project root:
 
 ```env
 DATABASE_URL=postgresql://user:password@host:port/database?sslmode=require
-AUTH_SECRET=your-secret-key-here
 APP_URL=http://localhost:5173
 ADMIN_EMAIL=admin@example.com
 ADMIN_PASSWORD=your-secure-password
 ```
 
-### Environment Variable Descriptions
+`DATABASE_URL` must be set to the intended database. In this workspace, the local `.env` points to the shared application database; do not use it for migration development.
 
-- `DATABASE_URL`: PostgreSQL connection string with SSL enabled (required for Aiven)
-- `AUTH_SECRET`: Secret key for session token generation (use a strong random string)
-- `APP_URL`: Application URL (update for production)
-- `ADMIN_EMAIL`: Email for the admin user (created during seeding)
-- `ADMIN_PASSWORD`: Password for the admin user (created during seeding)
+`ADMIN_EMAIL` and `ADMIN_PASSWORD` are checked by `/api/auth`. The current auth flow returns a bearer token and does not use Prisma `User`/`Session` tables. `AUTH_SECRET` is not used by the current implementation.
 
 ## Aiven PostgreSQL Setup
 
@@ -120,11 +110,13 @@ npm run prisma:generate
 
 ### 4. Run Database Migrations
 
+For a new or isolated database, apply the active baseline:
+
 ```bash
-npm run prisma:migrate
+npx prisma migrate deploy
 ```
 
-This will create the database schema based on `prisma/schema.prisma`.
+Do not run `prisma migrate dev` or `prisma db push` against the shared application database. The local `.env` may point to that database; use a dedicated development database when authoring migrations. See [Database Migration Workflow](#database-migration-workflow).
 
 ### 5. Seed the Database
 
@@ -133,7 +125,6 @@ npm run prisma:seed
 ```
 
 This creates:
-- Default admin user (email/password from env vars)
 - Default settings
 - Sample stores and couriers
 
@@ -160,12 +151,11 @@ This will run both the frontend and API routes locally.
 
 ### Core Tables
 
-- **users**: Single admin user
-- **sessions**: Session management for authentication
 - **settings**: Application-wide settings (default service fee, currency)
 - **stores**: Preferred retail stores
-- **couriers**: Preferred shipping couriers
-- **jobs**: Main sourcing job records
+- **couriers**: Preferred couriers with a provider (`ROYAL_MAIL`, `EVRI`, or `OTHER`)
+- **jobs**: Main sourcing records and shipment-level details
+- **parcels**: One row per box, with its optional tracking number, tracking status, and optional shipping cost
 - **expenses**: Purchase and shipping expenses
 - **gift_cards**: Gift card funding details
 - **service_payments**: Service fee payments received
@@ -174,7 +164,10 @@ This will run both the frontend and API routes locally.
 
 ### Key Relationships
 
-- Each job has one store and optionally one courier
+- Each job has one store and optionally one courier; that courier applies to all of the job's parcels
+- Each parcel belongs to one job and represents one box
+- Parcel shipping costs are optional; the job's shipping total is calculated from known parcel costs and can be partial
+- Tracking links open the Royal Mail or Evri website; carrier statuses are not synchronized automatically
 - Each job can have multiple expenses (purchase and shipping)
 - Each job can have multiple gift cards
 - Each job can have multiple service payments
@@ -223,7 +216,6 @@ Follow the prompts to set up your project.
 Add the following environment variables in your Vercel project settings:
 
 - `DATABASE_URL`: Your Aiven PostgreSQL connection string
-- `AUTH_SECRET`: Your auth secret key
 - `APP_URL`: Your production URL (e.g., `https://your-app.vercel.app`)
 - `ADMIN_EMAIL`: Admin email
 - `ADMIN_PASSWORD`: Admin password
@@ -236,31 +228,17 @@ vercel --prod
 
 ### 5. Run Database Migrations in Production
 
-Since serverless functions cannot run migrations on startup, you need to run migrations manually:
-
-#### Option A: Using Vercel CLI
+Migrations are not run by serverless functions or automatically by the Vercel build. After reviewing and backing up the target database, run from a controlled environment with its production `DATABASE_URL` explicitly verified:
 
 ```bash
-vercel env pull .env
 npx prisma migrate deploy
 ```
 
-#### Option B: Using Prisma Migrate Directly
-
-Set the `DATABASE_URL` environment variable and run:
+Then verify the migration history:
 
 ```bash
-DATABASE_URL="your-production-url" npx prisma migrate deploy
+npx prisma migrate status
 ```
-
-#### Option C: Using Vercel Postgres (Alternative)
-
-If you prefer using Vercel's managed PostgreSQL instead of Aiven:
-
-1. Create a Vercel Postgres database
-2. Add the `POSTGRES_URL` environment variable from Vercel
-3. Update `prisma/schema.prisma` to use the Vercel connection
-4. Run migrations as above
 
 ### 6. Seed Production Database
 
@@ -297,23 +275,26 @@ npm run dev
 
 Note: This will only serve the frontend. API routes will not work without `vercel dev`.
 
-## Production Database Migration Workflow
+## Database Migration Workflow
 
-When you need to update the database schema:
+The active baseline is `prisma/migrations/20261111150000_baseline/migration.sql`. It represents the current schema for new databases and is already marked as applied on the existing application database. Do not edit or rerun this baseline for later changes.
 
-1. **Update `prisma/schema.prisma`** with your changes
-2. **Create a migration locally**:
+For each schema change:
+
+1. Update `prisma/schema.prisma`.
+2. Point `DATABASE_URL` to a dedicated development database, not the shared application database.
+3. Create and test the migration:
    ```bash
-   npm run prisma:migrate -- --name your-migration-name
+   npx prisma migrate dev --name your-migration-name
    ```
-3. **Test the migration** locally with your development database
-4. **Deploy the application code** to Vercel
-5. **Run the migration in production**:
+4. Commit the generated migration SQL with the schema and application changes.
+5. Back up the production database, verify its `DATABASE_URL`, and apply pending migrations:
    ```bash
-   DATABASE_URL="your-production-url" npx prisma migrate deploy
+   npx prisma migrate deploy
    ```
+6. Confirm with `npx prisma migrate status`.
 
-**Important**: Always test migrations locally before running in production.
+Never use `prisma db push` against the shared application database after adopting this workflow. The existing database has already been baselined; do not mark the baseline applied a second time.
 
 ## Troubleshooting
 
@@ -325,9 +306,8 @@ When you need to update the database schema:
 
 ### Authentication Issues
 
-- Clear your browser cookies if session issues occur
-- Verify `AUTH_SECRET` is set consistently across environments
-- Check that session cookies are being set (HTTP-only, secure in production)
+- Confirm `ADMIN_EMAIL` and `ADMIN_PASSWORD` match the deployment environment
+- The client stores a bearer token in local storage; authentication is not backed by database sessions
 
 ### Build Errors
 
@@ -346,12 +326,13 @@ When you need to update the database schema:
 ### Adding New Features
 
 1. Update database schema in `prisma/schema.prisma`
-2. Create migration: `npm run prisma:migrate`
+2. Follow the [Database Migration Workflow](#database-migration-workflow) to create and apply the migration safely.
 3. Update TypeScript types in `src/types/index.ts`
 4. Create API routes in `api/`
 5. Create/update frontend components in `src/`
 6. Test locally
-7. Deploy and run migrations in production
+7. Review both `README.md` and `AGENTS.md`; update them in the same change if behavior, architecture, schema, configuration, commands, workflows, deployment, or conventions changed.
+8. Deploy the application after the reviewed database migration is applied
 
 ### Viewing Database
 
@@ -364,7 +345,7 @@ npm run prisma:studio
 ## Security Considerations
 
 - Never commit `.env` files or secrets to version control
-- Use strong, unique `AUTH_SECRET` values
+- Do not assume the current random bearer token is a persisted or cryptographically verified session
 - Enable SSL for all database connections
 - Keep dependencies updated: `npm audit fix`
 - Review Vercel security headers if needed

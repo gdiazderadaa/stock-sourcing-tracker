@@ -8,6 +8,12 @@ npm run build
 ```
 This ensures there are no TypeScript compilation errors before proceeding with further changes.
 
+**Keep project documentation current with every change:**
+- Before finishing any implementation task, review both `README.md` and `AGENTS.md`.
+- When a change affects behavior, architecture, data models, configuration, commands, workflows, deployment, or conventions, update both documents in the same task so they remain consistent.
+- If a document is unaffected, leave it unchanged only after confirming it is still accurate; do not defer needed documentation to a later task.
+- `AGENTS.md` is the authoritative guidance for coding agents; `README.md` is the contributor and operator guide. Avoid conflicting or duplicated instructions.
+
 ## Vercel Deployment
 
 The project uses individual Vercel serverless functions for each API endpoint:
@@ -69,7 +75,24 @@ The application uses a simplified authentication system suitable for single-user
 - Authentication check (`/api/auth?action=check`) verifies a token is present
 - Session validation in API routes uses a simple token check (no database session storage)
 
-The User model exists in the database for credential validation, but sessions are not stored.
+The current Prisma schema does not define `User` or `Session` models. Do not add database-backed authentication assumptions without verifying the current auth implementation.
+
+## Data Model
+
+- `Job` is the sourcing record and shipment aggregate; `courierId` belongs to the job and is shared by every box in that shipment.
+- `Parcel` represents one box and belongs to one `Job`. It owns that box's optional `trackingNumber`, optional `shippingCost`, and tracking status fields.
+- Keep courier/provider data on `Job`/`Courier`; do not duplicate it on `Parcel`.
+- The shipment total is derived from parcel costs by the jobs API. Costs are optional; a total based on only some known costs is marked partial.
+- The current UI links Royal Mail and Evri tracking numbers to the carrier websites. It does not poll either carrier API or synchronize tracking status automatically.
+
+## Database Change Workflow
+
+- The active baseline is `prisma/migrations/20261111150000_baseline/migration.sql`. It describes the current schema for new databases and is already marked applied on the existing application database.
+- Do not edit or rerun the baseline for later schema changes. Create a new migration and commit its SQL with the schema change.
+- The local `.env` currently points to the shared application database. Never run `prisma migrate dev` or `prisma db push` against that URL; use a dedicated development database for migration authoring and testing.
+- After reviewing and testing a migration, back up the target database and apply pending migrations with `npx prisma migrate deploy` from a controlled environment whose `DATABASE_URL` is explicitly verified.
+- Verify with `npx prisma migrate status`. Vercel builds generate Prisma Client but do not apply migrations automatically.
+- The old initial SQL is archived under `prisma/migration-archive/` and is not an active migration.
 
 ## Build Verification
 
@@ -107,24 +130,4 @@ import { ArrowLeft, Save } from 'lucide-react';
 
 ## Vercel Configuration
 
-The `vercel.json` file configures:
-- Build command: `npm run build`
-- Output directory: `dist`
-- Single serverless function at `api/index.js` (consolidated Express app)
-- Runtime: nodejs20.x
-
-### API Routes
-
-All API routes are handled by the single Express app in `api/app.ts`:
-1. `/api/auth` - Authentication (login and logout via query params)
-2. `/api/couriers` - Courier management
-3. `/api/dashboard` - Dashboard metrics
-4. `/api/expenses` - Expense management (GET/PUT via query params for individual expenses)
-5. `/api/gift-cards` - Gift card management
-6. `/api/jobs` - Job management (GET/PUT/DELETE via query params for individual jobs)
-7. `/api/reimbursements` - Reimbursement management
-8. `/api/service-payments` - Service payment management
-9. `/api/settings` - Settings management
-10. `/api/stores` - Store management
-
-The local build command matches the Vercel build command exactly, ensuring that any build error caught locally will also be caught in Vercel.
+`vercel.json` builds the frontend to `dist`. API handlers are separate TypeScript files in `api/`; shared server utilities live in `api-lib/`. The Vercel build generates Prisma Client and runs `npm run build`; database migrations are a separate, controlled deployment step.

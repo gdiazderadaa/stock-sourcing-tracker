@@ -18,8 +18,6 @@ dist-ssr
 .env.production
 
 # Prisma
-prisma/migrations/**/migration.sql
-!prisma/migrations/20261111120000_add_parcels/migration.sql
 
 # Editor directories and files
 .vscode/*
