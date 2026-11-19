@@ -5,7 +5,7 @@ A lightweight, responsive web application for managing stock sourcing jobs for a
 ## Features
 
 - **Job Management**: Create, track, and manage sourcing jobs from purchase to completion
-- **Shipment Workflow**: Register shipment date, courier, tracking numbers, and per-box costs directly from a job
+- **Shipment Workflow**: Register each box as a separate shipment with its own tracking number and cost; the job is marked shipped after every box is registered
 - **Financial Tracking**: Separate tracking of purchase expenses, shipping expenses, and service fees
 - **Reimbursement System**: Record reimbursements with flexible allocations across multiple jobs
 - **Dashboard**: Overview of metrics, recent activity, and items requiring attention
@@ -156,7 +156,7 @@ This will run both the frontend and API routes locally.
 - **stores**: Preferred retail stores
 - **couriers**: Preferred couriers with a provider (`ROYAL_MAIL`, `EVRI`, or `OTHER`)
 - **jobs**: Main sourcing records and shipment-level details
-- **parcels**: One row per box, with its optional tracking number, tracking status, and optional shipping cost
+- **parcels**: One row per box, with its shipment registration date, optional tracking number, tracking status, and optional shipping cost
 - **expenses**: Purchase and shipping expenses
 - **gift_cards**: Gift card funding details
 - **service_payments**: Service fee payments received
@@ -169,7 +169,7 @@ This will run both the frontend and API routes locally.
 - Each parcel belongs to one job and represents one box
 - Parcel shipping costs are optional; the job's shipping total is calculated from known parcel costs and can be partial
 - Tracking links open the Royal Mail or Evri website when the courier provider or courier name identifies that carrier; carrier statuses are not synchronized automatically
-- Job statuses move from purchased to preparing to shipped, then completed. Registering a shipment records its details and changes the status to shipped in one action; there is no separate ready-to-ship status.
+- Job statuses move from purchased to preparing to shipped, then completed. Each box is registered as sent separately; the job changes to shipped only after every box has been registered. Shipment date, courier, and notes are shared by all boxes, while tracking numbers and costs belong to each box.
 - Each job can have multiple expenses (purchase and shipping)
 - Each job can have multiple gift cards
 - Each job can have multiple service payments

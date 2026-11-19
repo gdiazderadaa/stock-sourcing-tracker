@@ -102,6 +102,15 @@ export const api = {
         method: 'PUT',
         body: JSON.stringify(data),
       }),
+    registerParcelShipment: (id: string, data: {
+      boxNumber: number;
+      trackingNumber: string;
+      shippingCost: number | null;
+    }) =>
+      fetchAPI(`/jobs?id=${id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ parcelShipment: data }),
+      }),
     delete: (id: string) =>
       fetchAPI(`/jobs?id=${id}`, {
         method: 'DELETE',

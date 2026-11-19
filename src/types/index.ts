@@ -24,6 +24,7 @@ export interface Parcel {
   shippingCost?: number;
   trackingStatus?: string;
   trackingUpdatedAt?: string;
+  shippedAt?: string;
 }
 
 export interface Expense {

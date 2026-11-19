@@ -8,6 +8,12 @@ const parcelSchema = z.object({
   shippingCost: z.number().min(0).optional(),
 });
 
+const parcelShipmentSchema = z.object({
+  boxNumber: z.number().int().positive(),
+  trackingNumber: z.string().optional(),
+  shippingCost: z.number().min(0).nullable().optional(),
+});
+
 const getParcelTotal = (parcels: Array<z.infer<typeof parcelSchema>>) => {
   const pricedParcels = parcels.filter((parcel) => parcel.shippingCost !== undefined);
   return pricedParcels.length > 0
@@ -17,6 +23,10 @@ const getParcelTotal = (parcels: Array<z.infer<typeof parcelSchema>>) => {
 
 const withShippingSummary = (job: any) => {
   const parcels = job.parcels || [];
+  const expectedBoxes = job.boxesCount ?? Math.max(
+    0,
+    ...parcels.map((parcel: any) => parcel.boxNumber),
+  );
   const pricedParcels = parcels.filter((parcel: any) => parcel.shippingCost !== null);
   const parcelTotal = pricedParcels.reduce(
     (total: number, parcel: any) => total + Number(parcel.shippingCost),
@@ -26,7 +36,7 @@ const withShippingSummary = (job: any) => {
   return {
     ...job,
     shippingCost: pricedParcels.length > 0 ? parcelTotal : job.shippingCost,
-    shippingCostIsPartial: pricedParcels.length > 0 && pricedParcels.length < parcels.length,
+    shippingCostIsPartial: pricedParcels.length > 0 && pricedParcels.length < expectedBoxes,
     pricedBoxesCount: pricedParcels.length,
   };
 };
@@ -146,6 +156,135 @@ export default async function handler(req: any, res: any) {
 
     if (req.method === 'PUT') {
       try {
+        if (req.body?.parcelShipment !== undefined) {
+          const shipment = parcelShipmentSchema.parse(req.body.parcelShipment);
+          const result = await prisma.$transaction(async (tx: any) => {
+            const currentJob = await tx.job.findUnique({
+              where: { id },
+              include: { parcels: true },
+            });
+            if (!currentJob) return { error: 'Job not found' };
+
+            const expectedBoxes = currentJob.boxesCount ?? Math.max(
+              0,
+              ...currentJob.parcels.map((parcel: any) => parcel.boxNumber),
+            );
+            if (!currentJob.courierId || !currentJob.shipmentDate) {
+              return { error: 'Set the shipment date and courier before registering boxes' };
+            }
+            if (shipment.boxNumber > expectedBoxes) {
+              return { error: 'Box number exceeds the job box count' };
+            }
+
+            const existingParcel = await tx.parcel.findUnique({
+              where: { jobId_boxNumber: { jobId: id, boxNumber: shipment.boxNumber } },
+            });
+            const trackingNumber = shipment.trackingNumber === undefined
+              ? existingParcel?.trackingNumber ?? null
+              : shipment.trackingNumber.trim() || null;
+            const parcelData = {
+              trackingNumber,
+              shippingCost: shipment.shippingCost === undefined
+                ? existingParcel?.shippingCost ?? null
+                : shipment.shippingCost,
+              shippedAt: existingParcel?.shippedAt ?? new Date(),
+              ...(existingParcel?.trackingNumber !== trackingNumber
+                ? { trackingStatus: null, trackingUpdatedAt: null }
+                : {}),
+            };
+
+            if (existingParcel) {
+              await tx.parcel.update({ where: { id: existingParcel.id }, data: parcelData });
+            } else {
+              await tx.parcel.create({
+                data: { jobId: id, boxNumber: shipment.boxNumber, ...parcelData },
+              });
+            }
+
+            const parcels = await tx.parcel.findMany({
+              where: { jobId: id },
+              orderBy: { boxNumber: 'asc' },
+            });
+            const allBoxesShipped = expectedBoxes > 0
+              && parcels.length === expectedBoxes
+              && Array.from({ length: expectedBoxes }, (_, index) =>
+                parcels.find((parcel: any) => parcel.boxNumber === index + 1)?.shippedAt,
+              ).every(Boolean);
+            const pricedParcels = parcels.filter((parcel: any) => parcel.shippingCost !== null);
+            const parcelTotal = pricedParcels.reduce(
+              (total: number, parcel: any) => total + Number(parcel.shippingCost),
+              0,
+            );
+            const status = allBoxesShipped
+              ? currentJob.status === 'COMPLETED' ? 'COMPLETED' : 'SHIPPED'
+              : currentJob.status === 'SHIPPED' || currentJob.status === 'COMPLETED'
+                ? 'PREPARING'
+                : currentJob.status;
+            const shipmentDate = currentJob.shipmentDate ?? new Date();
+
+            if (
+              currentJob.shippingPaidBy === 'AGENT'
+              && expectedBoxes > 0
+              && pricedParcels.length === expectedBoxes
+              && parcelTotal > 0
+            ) {
+              const existingShippingExpense = await tx.expense.findFirst({
+                where: { jobId: id, expenseType: 'SHIPPING' },
+              });
+              const expenseData = {
+                amount: parcelTotal,
+                paidBy: 'AGENT',
+                paymentDate: shipmentDate,
+              };
+              if (existingShippingExpense) {
+                await tx.expense.update({ where: { id: existingShippingExpense.id }, data: expenseData });
+              } else {
+                await tx.expense.create({
+                  data: {
+                    jobId: id,
+                    expenseType: 'SHIPPING',
+                    ...expenseData,
+                    reimbursementStatus: 'PENDING',
+                  },
+                });
+              }
+            }
+
+            const updatedJob = await tx.job.update({
+              where: { id },
+              data: {
+                status,
+                shipmentDate,
+                ...(pricedParcels.length ? { shippingCost: parcelTotal } : {}),
+              },
+              include: {
+                store: true,
+                courier: true,
+                parcels: { orderBy: { boxNumber: 'asc' } },
+                expenses: {
+                  include: {
+                    reimbursementAllocations: {
+                      include: { reimbursement: true },
+                    },
+                  },
+                },
+                giftCards: true,
+                servicePayments: true,
+              },
+            });
+
+            return { job: updatedJob };
+          });
+
+          if (result.error === 'Job not found') {
+            return res.status(404).json({ error: result.error });
+          }
+          if (result.error) {
+            return res.status(400).json({ error: result.error });
+          }
+          return res.status(200).json(withExpenseReimbursementStatuses(withShippingSummary(result.job)));
+        }
+
         const validated = jobUpdateSchema.parse(req.body);
 
         const { parcels, ...jobFields } = validated;
@@ -157,6 +296,11 @@ export default async function handler(req: any, res: any) {
         const job = await prisma.$transaction(async (tx: any) => {
           let parcelTotal: number | undefined;
           let allParcelCostsKnown = false;
+          const currentJob = await tx.job.findUnique({
+            where: { id },
+            select: { boxesCount: true, status: true },
+          });
+          if (!currentJob) return null;
 
           if (parcels !== undefined) {
             const existingParcels = await tx.parcel.findMany({ where: { jobId: id } });
@@ -192,6 +336,26 @@ export default async function handler(req: any, res: any) {
             if (parcelTotal !== undefined) updateData.shippingCost = parcelTotal;
           }
 
+          const updatedParcels = await tx.parcel.findMany({
+            where: { jobId: id },
+            orderBy: { boxNumber: 'asc' },
+          });
+          const expectedBoxes = updateData.boxesCount ?? currentJob.boxesCount ?? Math.max(
+            0,
+            ...updatedParcels.map((parcel: any) => parcel.boxNumber),
+          );
+          const allBoxesShipped = expectedBoxes > 0
+            && updatedParcels.length === expectedBoxes
+            && Array.from({ length: expectedBoxes }, (_, index) =>
+              updatedParcels.find((parcel: any) => parcel.boxNumber === index + 1)?.shippedAt,
+            ).every(Boolean);
+          const requestedStatus = updateData.status ?? currentJob.status;
+          if (!allBoxesShipped && (requestedStatus === 'SHIPPED' || requestedStatus === 'COMPLETED')) {
+            updateData.status = currentJob.status === 'SHIPPED' || currentJob.status === 'COMPLETED'
+              ? 'PREPARING'
+              : currentJob.status;
+          }
+
           const updatedJob = await tx.job.update({
             where: { id },
             data: updateData,
@@ -199,6 +363,15 @@ export default async function handler(req: any, res: any) {
               store: true,
               courier: true,
               parcels: { orderBy: { boxNumber: 'asc' } },
+              expenses: {
+                include: {
+                  reimbursementAllocations: {
+                    include: { reimbursement: true },
+                  },
+                },
+              },
+              giftCards: true,
+              servicePayments: true,
             },
           });
 
@@ -281,6 +454,9 @@ export default async function handler(req: any, res: any) {
           return updatedJob;
         });
 
+        if (!job) {
+          return res.status(404).json({ error: 'Job not found' });
+        }
         return res.status(200).json(withExpenseReimbursementStatuses(withShippingSummary(job)));
       } catch (error) {
         console.error('Update job error:', error);
@@ -411,6 +587,9 @@ export default async function handler(req: any, res: any) {
         { length: validated.boxesCount || 0 },
         (_, index) => ({ boxNumber: index + 1 }),
       );
+      if (validated.status === 'SHIPPED' || validated.status === 'COMPLETED') {
+        return res.status(400).json({ error: 'Register each box shipment before marking the job as shipped' });
+      }
       const parcelTotal = getParcelTotal(parcels);
       const allParcelCostsKnown = parcels.length > 0 && parcels.every((parcel) => parcel.shippingCost !== undefined);
 

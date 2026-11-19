@@ -80,11 +80,11 @@ The current Prisma schema does not define `User` or `Session` models. Do not add
 ## Data Model
 
 - `Job` is the sourcing record and shipment aggregate; `courierId` belongs to the job and is shared by every box in that shipment.
-- `Parcel` represents one box and belongs to one `Job`. It owns that box's optional `trackingNumber`, optional `shippingCost`, and tracking status fields.
+- `Parcel` represents one box and belongs to one `Job`. It owns that box's shipment registration date (`shippedAt`), optional `trackingNumber`, optional `shippingCost`, and tracking status fields.
 - Keep courier/provider data on `Job`/`Courier`; do not duplicate it on `Parcel`.
 - The shipment total is derived from parcel costs by the jobs API. Costs are optional; a total based on only some known costs is marked partial.
 - The current UI links Royal Mail and Evri tracking numbers to the carrier websites when either the courier provider or courier name identifies that carrier. It does not poll either carrier API or synchronize tracking status automatically.
-- Job statuses move from purchased to preparing to shipped, then completed. Registering or editing shipment details is a focused action on the job detail page; shipment registration changes the status to shipped.
+- Job statuses move from purchased to preparing to shipped, then completed. Each box is registered as sent separately on the job detail page; the job changes to shipped only after every box has been registered. Shipment date, courier, and notes are shared by all boxes.
 - Reimbursement allocations are the source of truth for expense reimbursement status. When displaying status, derive it from the allocated total rather than trusting a potentially stale stored status.
 
 ## Database Change Workflow

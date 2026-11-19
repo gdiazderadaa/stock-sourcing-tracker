@@ -45,6 +45,7 @@ model Parcel {
   shippingCost       Decimal? @db.Decimal(10, 2)
   trackingStatus     String?
   trackingUpdatedAt  DateTime?
+  shippedAt          DateTime?
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
   job                Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
