@@ -531,7 +531,7 @@ export default function JobDetail() {
                       onSubmit={(event) => handleRegisterParcelShipment(event, boxNumber)}
                       className="grid grid-cols-1 gap-3 py-4 md:grid-cols-[1fr_1fr_auto]"
                     >
-                      <div className="min-w-0">
+                      <div className="md:col-span-3">
                         <div className="mb-2 flex items-center gap-2">
                           <span className="font-medium">Box {boxNumber}</span>
                           <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${
@@ -540,6 +540,8 @@ export default function JobDetail() {
                             {parcel?.shippedAt ? 'Sent' : 'Not sent'}
                           </span>
                         </div>
+                      </div>
+                      <div className="min-w-0">
                         <label className="mb-1 block text-sm text-gray-600">Tracking number</label>
                         <input
                           type="text"

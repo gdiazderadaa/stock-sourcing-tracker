@@ -404,7 +404,7 @@ export default function JobForm() {
               {formData.parcels.map((parcel, index) => (
                 <div key={index} className="grid grid-cols-1 md:grid-cols-[1fr_180px] gap-3 items-end border-t border-gray-100 pt-3">
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                    <label className="block text-sm font-medium text-gray-700 mb-1 md:min-h-10">
                       Box {index + 1} Tracking Number
                     </label>
                     <input
@@ -420,7 +420,7 @@ export default function JobForm() {
                     />
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                    <label className="block text-sm font-medium text-gray-700 mb-1 md:min-h-10">
                       Box {index + 1} Shipping Cost (£)
                     </label>
                     <input
