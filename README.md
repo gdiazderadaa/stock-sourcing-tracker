@@ -5,7 +5,7 @@ A lightweight, responsive web application for managing stock sourcing jobs for a
 ## Features
 
 - **Job Management**: Create, track, and manage sourcing jobs from purchase to completion
-- **Shipment Workflow**: Register each box as a separate shipment with its own tracking number and cost; the job is marked shipped after every box is registered
+- **Shipment Workflow**: Register shipments for one or more boxes at a time from the job detail page; each box keeps its own tracking number, optional cost, and send date. The job is marked partially shipped until every declared box is registered, then shipped
 - **Financial Tracking**: Separate tracking of purchase expenses, shipping expenses, and service fees
 - **Reimbursement System**: Record reimbursements with flexible allocations across multiple jobs
 - **Dashboard**: Overview of metrics, recent activity, and items requiring attention
@@ -169,7 +169,8 @@ This will run both the frontend and API routes locally.
 - Each parcel belongs to one job and represents one box
 - Parcel shipping costs are optional; the job's shipping total is calculated from known parcel costs and can be partial
 - Tracking links open the Royal Mail or Evri website when the courier provider or courier name identifies that carrier; carrier statuses are not synchronized automatically
-- Job statuses move from purchased to preparing to shipped, then completed. Each box is registered as sent separately; the job changes to shipped only after every box has been registered. Shipment date, courier, and notes are shared by all boxes, while tracking numbers and costs belong to each box.
+- Job statuses move from purchased to preparing to partially shipped, then shipped, then completed. A shipment registration can cover any number of the declared boxes; the job becomes partially shipped when some boxes are sent and shipped once every declared box is registered. Shipment date, courier, and notes are shared by all boxes, while tracking numbers, costs, and send dates belong to each box.
+- When the agent pays for shipping (`shippingPaidBy = AGENT`), the SHIPPING expense is created or updated automatically as the sum of the registered parcel costs; parcels without a cost (e.g. prepaid labels) are excluded. The same applies to purchase expenses when `purchasePaidBy = AGENT`.
 - Each job can have multiple expenses (purchase and shipping)
 - Each job can have multiple gift cards
 - Each job can have multiple service payments

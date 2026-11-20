@@ -102,14 +102,20 @@ export const api = {
         method: 'PUT',
         body: JSON.stringify(data),
       }),
-    registerParcelShipment: (id: string, data: {
-      boxNumber: number;
-      trackingNumber: string;
-      shippingCost: number | null;
+    registerShipment: (id: string, data: {
+      shipmentDate?: string;
+      courierId?: string;
+      shippingPaidBy?: 'AGENT' | 'RESELLER';
+      boxes: Array<{
+        boxNumber?: number;
+        trackingNumber?: string;
+        shippingCost?: number | null;
+        shippedAt?: string;
+      }>;
     }) =>
       fetchAPI(`/jobs?id=${id}`, {
         method: 'PUT',
-        body: JSON.stringify({ parcelShipment: data }),
+        body: JSON.stringify({ shipmentRegistration: data }),
       }),
     delete: (id: string) =>
       fetchAPI(`/jobs?id=${id}`, {

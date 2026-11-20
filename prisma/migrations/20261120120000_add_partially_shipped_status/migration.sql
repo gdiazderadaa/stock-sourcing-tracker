@@ -1,0 +1,10 @@
+CREATE TYPE "JobStatus_new" AS ENUM ('PURCHASED', 'PREPARING', 'PARTIALLY_SHIPPED', 'SHIPPED', 'COMPLETED');
+
+ALTER TABLE "Job" ALTER COLUMN "status" DROP DEFAULT;
+ALTER TABLE "Job"
+  ALTER COLUMN "status" TYPE "JobStatus_new"
+  USING ("status"::text)::"JobStatus_new";
+ALTER TABLE "Job" ALTER COLUMN "status" SET DEFAULT 'PURCHASED';
+
+DROP TYPE "JobStatus";
+ALTER TYPE "JobStatus_new" RENAME TO "JobStatus";

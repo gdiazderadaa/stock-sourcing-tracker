@@ -4,9 +4,22 @@ import { api } from '../lib/api';
 import type { Courier, Job, Parcel } from '../types';
 import { ArrowLeft, Edit, Trash2, Plus, Save, X } from 'lucide-react';
 
-interface ShipmentParcelDraft {
+interface ShipmentBoxDraft {
+  boxNumber?: number;
   trackingNumber: string;
   shippingCost: string;
+  shippedAt: string;
+}
+
+interface RegistrationDraft {
+  isEdit: boolean;
+  shipmentDate: string;
+  courierId: string;
+  shippingPaidBy: '' | 'AGENT' | 'RESELLER';
+  boxesToSend: string;
+  maxBoxes: number;
+  slots: number[];
+  boxes: ShipmentBoxDraft[];
 }
 
 interface ShipmentDraft {
@@ -14,16 +27,6 @@ interface ShipmentDraft {
   courierId: string;
   shipmentNotes: string;
 }
-
-const getParcelDrafts = (parcels: Parcel[] = []) => Object.fromEntries(
-  parcels.map((parcel) => [
-    parcel.boxNumber,
-    {
-      trackingNumber: parcel.trackingNumber || '',
-      shippingCost: parcel.shippingCost?.toString() || '',
-    },
-  ]),
-);
 
 const getTodayDate = () => {
   const today = new Date();
@@ -53,8 +56,18 @@ export default function JobDetail() {
   const [couriers, setCouriers] = useState<Courier[]>([]);
   const [showShipmentEditor, setShowShipmentEditor] = useState(false);
   const [savingShipment, setSavingShipment] = useState(false);
-  const [savingParcelNumber, setSavingParcelNumber] = useState<number | null>(null);
-  const [parcelDrafts, setParcelDrafts] = useState<Record<number, ShipmentParcelDraft>>({});
+  const [showRegisterModal, setShowRegisterModal] = useState(false);
+  const [savingRegistration, setSavingRegistration] = useState(false);
+  const [registrationDraft, setRegistrationDraft] = useState<RegistrationDraft>({
+    isEdit: false,
+    shipmentDate: getTodayDate(),
+    courierId: '',
+    shippingPaidBy: '',
+    boxesToSend: '1',
+    maxBoxes: 0,
+    slots: [],
+    boxes: [],
+  });
   const [shipmentDraft, setShipmentDraft] = useState<ShipmentDraft>({
     shipmentDate: getTodayDate(),
     courierId: '',
@@ -76,7 +89,6 @@ export default function JobDetail() {
     try {
       const data = await api.jobs.get(jobId);
       setJob(data);
-      setParcelDrafts(getParcelDrafts(data.parcels));
     } catch (error) {
       console.error('Failed to load job:', error);
     } finally {
@@ -123,27 +135,120 @@ export default function JobDetail() {
     }
   };
 
-  const handleRegisterParcelShipment = async (
-    event: React.FormEvent<HTMLFormElement>,
-    boxNumber: number,
-  ) => {
-    event.preventDefault();
+  const openRegisterModal = async (editParcel?: Parcel) => {
     if (!job) return;
-    const parcelDraft = parcelDrafts[boxNumber] || { trackingNumber: '', shippingCost: '' };
-    setSavingParcelNumber(boxNumber);
     try {
-      const updatedJob = await api.jobs.registerParcelShipment(job.id, {
-        boxNumber,
-        trackingNumber: parcelDraft.trackingNumber.trim(),
-        shippingCost: parcelDraft.shippingCost === '' ? null : Number(parcelDraft.shippingCost),
+      const courierOptions = await api.couriers.list();
+      setCouriers(courierOptions);
+      const baseDraft = {
+        shipmentDate: job.shipmentDate
+          ? new Date(job.shipmentDate).toISOString().split('T')[0]
+          : getTodayDate(),
+        courierId: job.courierId || '',
+        shippingPaidBy: (job.shippingPaidBy || 'AGENT') as '' | 'AGENT' | 'RESELLER',
+      };
+
+      if (editParcel) {
+        setRegistrationDraft({
+          ...baseDraft,
+          isEdit: true,
+          boxesToSend: '1',
+          maxBoxes: 1,
+          slots: [editParcel.boxNumber],
+          boxes: [{
+            boxNumber: editParcel.boxNumber,
+            trackingNumber: editParcel.trackingNumber || '',
+            shippingCost: editParcel.shippingCost?.toString() || '',
+            shippedAt: editParcel.shippedAt
+              ? new Date(editParcel.shippedAt).toISOString().split('T')[0]
+              : getTodayDate(),
+          }],
+        });
+      } else {
+        const parcels = job.parcels || [];
+        const expected = job.expectedBoxes
+          ?? job.boxesCount
+          ?? Math.max(0, ...parcels.map((parcel) => parcel.boxNumber));
+        const pendingByBox = new Map(
+          parcels.filter((parcel) => !parcel.shippedAt).map((parcel) => [parcel.boxNumber, parcel]),
+        );
+        const freeSlots = Array.from({ length: expected }, (_, index) => index + 1)
+          .filter((boxNumber) => !parcels.some((parcel) => parcel.boxNumber === boxNumber && parcel.shippedAt));
+        const maxBoxes = freeSlots.length;
+        const initialCount = Math.min(1, maxBoxes);
+        setRegistrationDraft({
+          ...baseDraft,
+          isEdit: false,
+          boxesToSend: String(initialCount),
+          maxBoxes,
+          slots: freeSlots,
+          boxes: freeSlots.slice(0, initialCount).map((boxNumber) => {
+            const parcel = pendingByBox.get(boxNumber);
+            return {
+              boxNumber,
+              trackingNumber: parcel?.trackingNumber || '',
+              shippingCost: parcel?.shippingCost?.toString() || '',
+              shippedAt: '',
+            };
+          }),
+        });
+      }
+      setShowRegisterModal(true);
+    } catch (error) {
+      console.error('Failed to load couriers:', error);
+      alert('Unable to load couriers. Please try again.');
+    }
+  };
+
+  const handleBoxesToSendChange = (value: string) => {
+    const count = Math.max(0, Math.min(Number(value) || 0, registrationDraft.maxBoxes));
+    const pendingByBox = new Map(
+      (job?.parcels || []).filter((parcel) => !parcel.shippedAt).map((parcel) => [parcel.boxNumber, parcel]),
+    );
+    setRegistrationDraft((current) => ({
+      ...current,
+      boxesToSend: value,
+      boxes: Array.from({ length: count }, (_, index) => current.boxes[index] || {
+        boxNumber: current.slots[index],
+        trackingNumber: pendingByBox.get(current.slots[index])?.trackingNumber || '',
+        shippingCost: pendingByBox.get(current.slots[index])?.shippingCost?.toString() || '',
+        shippedAt: '',
+      }),
+    }));
+  };
+
+  const updateRegistrationBox = (index: number, field: keyof ShipmentBoxDraft, value: string) => {
+    setRegistrationDraft((current) => ({
+      ...current,
+      boxes: current.boxes.map((box, boxIndex) =>
+        boxIndex === index ? { ...box, [field]: value } : box,
+      ),
+    }));
+  };
+
+  const handleRegisterShipment = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!job || registrationDraft.boxes.length === 0) return;
+    setSavingRegistration(true);
+    try {
+      const updatedJob = await api.jobs.registerShipment(job.id, {
+        shipmentDate: registrationDraft.shipmentDate || undefined,
+        courierId: registrationDraft.courierId || undefined,
+        shippingPaidBy: registrationDraft.shippingPaidBy || undefined,
+        boxes: registrationDraft.boxes.map((box) => ({
+          boxNumber: box.boxNumber,
+          trackingNumber: box.trackingNumber.trim(),
+          shippingCost: box.shippingCost === '' ? null : Number(box.shippingCost),
+          shippedAt: box.shippedAt || undefined,
+        })),
       });
       setJob(updatedJob);
-      setParcelDrafts(getParcelDrafts(updatedJob.parcels));
+      setShowRegisterModal(false);
     } catch (error) {
-      console.error(`Failed to register shipment for box ${boxNumber}:`, error);
-      alert(error instanceof Error ? error.message : 'Unable to register this box shipment. Please try again.');
+      console.error('Failed to register shipment:', error);
+      alert(error instanceof Error ? error.message : 'Unable to register the shipment. Please try again.');
     } finally {
-      setSavingParcelNumber(null);
+      setSavingRegistration(false);
     }
   };
 
@@ -343,6 +448,7 @@ export default function JobDetail() {
     const colors: Record<string, string> = {
       PURCHASED: 'bg-blue-100 text-blue-800',
       PREPARING: 'bg-yellow-100 text-yellow-800',
+      PARTIALLY_SHIPPED: 'bg-orange-100 text-orange-800',
       SHIPPED: 'bg-green-100 text-green-800',
       COMPLETED: 'bg-gray-100 text-gray-800',
     };
@@ -471,13 +577,23 @@ export default function JobDetail() {
         <div className="min-w-0 bg-white rounded-lg shadow p-4 sm:p-6">
           <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <h2 className="text-lg font-semibold">Shipping Details</h2>
-            <button
-              type="button"
-              onClick={openShipmentEditor}
-              className="w-full rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 sm:w-auto"
-            >
-              {job.shipmentDate || job.courierId ? 'Edit shipment details' : 'Set shipment details'}
-            </button>
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+              <button
+                type="button"
+                onClick={() => openRegisterModal()}
+                disabled={boxCount === 0 || registeredBoxesCount >= boxCount}
+                className="w-full rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+              >
+                Register shipment
+              </button>
+              <button
+                type="button"
+                onClick={openShipmentEditor}
+                className="w-full rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 sm:w-auto"
+              >
+                {job.shipmentDate || job.courierId ? 'Edit shipment details' : 'Set shipment details'}
+              </button>
+            </div>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
@@ -517,90 +633,52 @@ export default function JobDetail() {
               <div className="divide-y divide-gray-100">
                 {Array.from({ length: boxCount }, (_, index) => index + 1).map((boxNumber) => {
                   const parcel = parcelByBoxNumber.get(boxNumber);
-                  const draft = parcelDrafts[boxNumber] || {
-                    trackingNumber: parcel?.trackingNumber || '',
-                    shippingCost: parcel?.shippingCost?.toString() || '',
-                  };
                   const trackingUrl = parcel?.trackingNumber
                     ? getTrackingUrl(job.courier?.provider, job.courier?.name, parcel.trackingNumber)
                     : undefined;
 
                   return (
-                    <form
+                    <div
                       key={parcel?.id || boxNumber}
-                      onSubmit={(event) => handleRegisterParcelShipment(event, boxNumber)}
-                      className="grid grid-cols-1 gap-3 py-4 md:grid-cols-[1fr_1fr_auto]"
+                      className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between"
                     >
-                      <div className="md:col-span-3">
-                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <span className="font-medium">Box {boxNumber}</span>
-                            <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                              parcel?.shippedAt ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'
-                            }`}>
-                              {parcel?.shippedAt
-                                ? `Sent on ${new Date(parcel.shippedAt).toLocaleDateString('en-GB')}`
-                                : 'Not sent'}
-                            </span>
-                          </div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium">Box {boxNumber}</span>
+                        <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                          parcel?.shippedAt ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'
+                        }`}>
+                          {parcel?.shippedAt
+                            ? `Sent on ${new Date(parcel.shippedAt).toLocaleDateString('en-GB')}`
+                            : 'Not sent'}
+                        </span>
+                      </div>
+                      {parcel?.shippedAt && (
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                          {parcel.trackingNumber && (
+                            trackingUrl ? (
+                              <a href={trackingUrl} target="_blank" rel="noreferrer" className="font-medium text-blue-700 underline hover:text-blue-900">
+                                {parcel.trackingNumber}
+                              </a>
+                            ) : (
+                              <span className="text-gray-700">{parcel.trackingNumber}</span>
+                            )
+                          )}
+                          {parcel.shippingCost != null && (
+                            <span className="text-gray-700">£{Number(parcel.shippingCost).toFixed(2)}</span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => openRegisterModal(parcel)}
+                            className="font-medium text-blue-700 underline hover:text-blue-900"
+                          >
+                            Edit
+                          </button>
                         </div>
-                      </div>
-                      <div className="min-w-0">
-                        <label className="mb-1 block text-sm text-gray-600">Tracking number</label>
-                        <input
-                          type="text"
-                          value={draft.trackingNumber}
-                          onChange={(event) => setParcelDrafts((current) => ({
-                            ...current,
-                            [boxNumber]: { ...draft, trackingNumber: event.target.value },
-                          }))}
-                          className="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
-                        />
-                        {parcel?.trackingStatus && <div className="mt-1 text-sm text-gray-600">{parcel.trackingStatus}</div>}
-                        {trackingUrl ? (
-                          <a href={trackingUrl} target="_blank" rel="noreferrer" className="mt-1 inline-block text-sm font-medium text-blue-700 underline hover:text-blue-900">
-                            Track with {job.courier?.name}
-                          </a>
-                        ) : parcel?.trackingNumber ? (
-                          <span className="mt-1 inline-block text-sm text-gray-500">Carrier tracking link unavailable</span>
-                        ) : null}
-                      </div>
-                      <div className="min-w-0">
-                        <label className="mb-1 block text-sm text-gray-600">Shipping cost (£)</label>
-                        <input
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          value={draft.shippingCost}
-                          onChange={(event) => setParcelDrafts((current) => ({
-                            ...current,
-                            [boxNumber]: { ...draft, shippingCost: event.target.value },
-                          }))}
-                          className="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
-                        />
-                      </div>
-                      <div className="flex md:pt-6 md:items-start md:justify-end">
-                        <button
-                          type="submit"
-                          disabled={!job.shipmentDate || !job.courierId || savingParcelNumber !== null}
-                          className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          {savingParcelNumber === boxNumber
-                            ? 'Saving...'
-                            : parcel?.shippedAt
-                              ? 'Update shipment'
-                              : 'Register as sent'}
-                        </button>
-                      </div>
-                    </form>
+                      )}
+                    </div>
                   );
                 })}
               </div>
-              {(!job.shipmentDate || !job.courierId) && (
-                <p className="mt-2 text-sm text-amber-700">
-                  Set the shipment date and courier before registering boxes.
-                </p>
-              )}
             </div>
           ) : (
             <p className="mt-5 border-t border-gray-100 pt-4 text-sm text-gray-600">
@@ -1142,6 +1220,155 @@ export default function JobDetail() {
                 >
                   <Save className="h-4 w-4" />
                   {savingShipment ? 'Saving...' : 'Save shipping details'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Register Shipment Modal */}
+      {showRegisterModal && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4">
+          <div className="max-h-[95vh] w-full max-w-2xl overflow-y-auto rounded-t-xl bg-white shadow-xl sm:max-h-[90vh] sm:rounded-xl">
+            <form onSubmit={handleRegisterShipment} className="space-y-5 p-4 sm:p-6">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h2 className="text-xl font-semibold text-gray-900">
+                    {registrationDraft.isEdit && registrationDraft.boxes[0]?.boxNumber
+                      ? `Edit box ${registrationDraft.boxes[0].boxNumber} shipment`
+                      : 'Register shipment'}
+                  </h2>
+                  <p className="mt-1 text-sm text-gray-600">
+                    Choose how many boxes are being sent and fill in the tracking number, cost (leave empty for prepaid labels) and send date for each one.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowRegisterModal(false)}
+                  aria-label="Close shipment form"
+                  className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-3">
+                <div className="min-w-0">
+                  <label className="mb-1 block text-sm font-medium text-gray-700">Shipment date</label>
+                  <input
+                    type="date"
+                    value={registrationDraft.shipmentDate}
+                    onChange={(event) => setRegistrationDraft({ ...registrationDraft, shipmentDate: event.target.value })}
+                    className="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <label className="mb-1 block text-sm font-medium text-gray-700">Courier *</label>
+                  <select
+                    required
+                    value={registrationDraft.courierId}
+                    onChange={(event) => setRegistrationDraft({ ...registrationDraft, courierId: event.target.value })}
+                    className="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="">Select a courier</option>
+                    {couriers.map((courier) => (
+                      <option key={courier.id} value={courier.id}>{courier.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="min-w-0">
+                  <label className="mb-1 block text-sm font-medium text-gray-700">Shipping paid by</label>
+                  <select
+                    value={registrationDraft.shippingPaidBy}
+                    onChange={(event) => setRegistrationDraft({ ...registrationDraft, shippingPaidBy: event.target.value as RegistrationDraft['shippingPaidBy'] })}
+                    className="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="">Not set</option>
+                    <option value="AGENT">Agent (You)</option>
+                    <option value="RESELLER">Reseller</option>
+                  </select>
+                </div>
+              </div>
+
+              {registrationDraft.maxBoxes > 1 && (
+                <div className="max-w-xs">
+                  <label className="mb-1 block text-sm font-medium text-gray-700">
+                    Boxes to send (max {registrationDraft.maxBoxes})
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    max={registrationDraft.maxBoxes}
+                    required
+                    value={registrationDraft.boxesToSend}
+                    onChange={(event) => handleBoxesToSendChange(event.target.value)}
+                    className="w-full rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+              )}
+
+              <div className="space-y-4">
+                {registrationDraft.boxes.map((box, index) => (
+                  <div key={box.boxNumber ?? index} className="rounded-lg border border-gray-200 p-4">
+                    <div className="mb-3 font-medium text-gray-800">
+                      Box {box.boxNumber ?? registrationDraft.slots[index] ?? index + 1}
+                    </div>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      <div className="min-w-0">
+                        <label className="mb-1 block text-sm text-gray-600">Tracking number</label>
+                        <input
+                          type="text"
+                          value={box.trackingNumber}
+                          onChange={(event) => updateRegistrationBox(index, 'trackingNumber', event.target.value)}
+                          className="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <label className="mb-1 block text-sm text-gray-600">Shipping cost (£)</label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={box.shippingCost}
+                          onChange={(event) => updateRegistrationBox(index, 'shippingCost', event.target.value)}
+                          placeholder="Prepaid"
+                          className="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <label className="mb-1 block text-sm text-gray-600">Sent on</label>
+                        <input
+                          type="date"
+                          value={box.shippedAt}
+                          onChange={(event) => updateRegistrationBox(index, 'shippedAt', event.target.value)}
+                          className="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex flex-col-reverse gap-3 border-t border-gray-100 pt-4 sm:flex-row sm:justify-end">
+                <button
+                  type="button"
+                  onClick={() => setShowRegisterModal(false)}
+                  className="w-full rounded-lg border border-gray-300 px-4 py-2 hover:bg-gray-50 sm:w-auto"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingRegistration || registrationDraft.boxes.length === 0}
+                  className="flex w-full items-center justify-center gap-2 rounded-lg bg-green-600 px-4 py-2 text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+                >
+                  <Save className="h-4 w-4" />
+                  {savingRegistration
+                    ? 'Saving...'
+                    : registrationDraft.isEdit
+                      ? 'Save box shipment'
+                      : `Register ${registrationDraft.boxes.length} box${registrationDraft.boxes.length === 1 ? '' : 'es'}`}
                 </button>
               </div>
             </form>

@@ -162,6 +162,7 @@ model ReimbursementAllocation {
 enum JobStatus {
   PURCHASED
   PREPARING
+  PARTIALLY_SHIPPED
   SHIPPED
   COMPLETED
 }

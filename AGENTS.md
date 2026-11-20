@@ -84,7 +84,9 @@ The current Prisma schema does not define `User` or `Session` models. Do not add
 - Keep courier/provider data on `Job`/`Courier`; do not duplicate it on `Parcel`.
 - The shipment total is derived from parcel costs by the jobs API. Costs are optional; a total based on only some known costs is marked partial.
 - The current UI links Royal Mail and Evri tracking numbers to the carrier websites when either the courier provider or courier name identifies that carrier. It does not poll either carrier API or synchronize tracking status automatically.
-- Job statuses move from purchased to preparing to shipped, then completed. Each box is registered as sent separately on the job detail page; the job changes to shipped only after every box has been registered. Shipment date, courier, and notes are shared by all boxes.
+- Job statuses move from purchased to preparing to partially shipped, then shipped, then completed. Shipments are registered in batches from the job detail page (`shipmentRegistration` on `PUT /api/jobs`): the client sends a list of boxes (optionally with `boxNumber`; otherwise the server assigns the lowest unshipped box numbers up to `boxesCount`) with tracking number, optional cost, and optional `shippedAt` send date. The job becomes `PARTIALLY_SHIPPED` when some declared boxes are sent and `SHIPPED` once every box has `shippedAt`. `PARTIALLY_SHIPPED`/`SHIPPED` cannot be set manually through the job form.
+- The SHIPPING expense is auto-created/updated as the sum of parcel `shippingCost` values (parcels without a cost, e.g. prepaid labels, are excluded) whenever `shippingPaidBy` resolves to `AGENT`; PURCHASE expenses work the same way via `purchasePaidBy`. Reimbursement records themselves are still created manually when money is received.
+- Parcel rows are only created through shipment registration; the job create/update payloads no longer accept a `parcels` array.
 - Reimbursement allocations are the source of truth for expense reimbursement status. When displaying status, derive it from the allocated total rather than trusting a potentially stale stored status.
 
 ## Database Change Workflow

@@ -95,7 +95,7 @@ export interface Reimbursement {
   allocations?: ReimbursementAllocation[];
 }
 
-export type JobStatus = 'PURCHASED' | 'PREPARING' | 'SHIPPED' | 'COMPLETED';
+export type JobStatus = 'PURCHASED' | 'PREPARING' | 'PARTIALLY_SHIPPED' | 'SHIPPED' | 'COMPLETED';
 
 export interface Job {
   id: string;
@@ -114,6 +114,8 @@ export interface Job {
   shippingCost?: number;
   shippingCostIsPartial?: boolean;
   pricedBoxesCount?: number;
+  shippedBoxesCount?: number;
+  expectedBoxes?: number;
   shippingPaidBy?: 'AGENT' | 'RESELLER';
   shippingIncident: boolean;
   shippingIncidentNotes?: string;

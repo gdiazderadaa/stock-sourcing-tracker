@@ -2,24 +2,19 @@ import { prisma } from '../api-lib/prisma.js';
 import { getSessionFromRequest } from '../api-lib/auth.js';
 import { z } from 'zod';
 
-const parcelSchema = z.object({
-  boxNumber: z.number().int().positive(),
-  trackingNumber: z.string().optional(),
-  shippingCost: z.number().min(0).optional(),
-});
-
-const parcelShipmentSchema = z.object({
-  boxNumber: z.number().int().positive(),
+const shipmentBoxSchema = z.object({
+  boxNumber: z.number().int().positive().optional(),
   trackingNumber: z.string().optional(),
   shippingCost: z.number().min(0).nullable().optional(),
+  shippedAt: z.string().optional(),
 });
 
-const getParcelTotal = (parcels: Array<z.infer<typeof parcelSchema>>) => {
-  const pricedParcels = parcels.filter((parcel) => parcel.shippingCost !== undefined);
-  return pricedParcels.length > 0
-    ? pricedParcels.reduce((total, parcel) => total + (parcel.shippingCost || 0), 0)
-    : undefined;
-};
+const shipmentRegistrationSchema = z.object({
+  shipmentDate: z.string().optional(),
+  courierId: z.string().optional(),
+  shippingPaidBy: z.enum(['AGENT', 'RESELLER']).optional(),
+  boxes: z.array(shipmentBoxSchema).min(1),
+});
 
 const withShippingSummary = (job: any) => {
   const parcels = job.parcels || [];
@@ -38,6 +33,8 @@ const withShippingSummary = (job: any) => {
     shippingCost: pricedParcels.length > 0 ? parcelTotal : job.shippingCost,
     shippingCostIsPartial: pricedParcels.length > 0 && pricedParcels.length < expectedBoxes,
     pricedBoxesCount: pricedParcels.length,
+    shippedBoxesCount: parcels.filter((parcel: any) => parcel.shippedAt).length,
+    expectedBoxes,
   };
 };
 
@@ -76,12 +73,11 @@ const jobSchema = z.object({
   shipmentDate: z.string().optional(),
   courierId: z.string().optional(),
   shippingCost: z.number().optional(),
-  parcels: z.array(parcelSchema).optional(),
   shippingPaidBy: z.enum(['AGENT', 'RESELLER']).optional(),
   shippingIncident: z.boolean().default(false),
   shippingIncidentNotes: z.string().optional(),
   shipmentNotes: z.string().optional(),
-  status: z.enum(['PURCHASED', 'PREPARING', 'SHIPPED', 'COMPLETED']).default('PURCHASED'),
+  status: z.enum(['PURCHASED', 'PREPARING', 'PARTIALLY_SHIPPED', 'SHIPPED', 'COMPLETED']).default('PURCHASED'),
   agreedServiceFee: z.number(),
   generalNotes: z.string().optional(),
 });
@@ -99,12 +95,11 @@ const jobUpdateSchema = z.object({
   shipmentDate: z.string().optional(),
   courierId: z.string().optional(),
   shippingCost: z.number().optional(),
-  parcels: z.array(parcelSchema).optional(),
   shippingPaidBy: z.enum(['AGENT', 'RESELLER']).optional(),
   shippingIncident: z.boolean().optional(),
   shippingIncidentNotes: z.string().optional(),
   shipmentNotes: z.string().optional(),
-  status: z.enum(['PURCHASED', 'PREPARING', 'SHIPPED', 'COMPLETED']).optional(),
+  status: z.enum(['PURCHASED', 'PREPARING', 'PARTIALLY_SHIPPED', 'SHIPPED', 'COMPLETED']).optional(),
   agreedServiceFee: z.number().optional(),
   generalNotes: z.string().optional(),
 });
@@ -156,8 +151,8 @@ export default async function handler(req: any, res: any) {
 
     if (req.method === 'PUT') {
       try {
-        if (req.body?.parcelShipment !== undefined) {
-          const shipment = parcelShipmentSchema.parse(req.body.parcelShipment);
+        if (req.body?.shipmentRegistration !== undefined) {
+          const registration = shipmentRegistrationSchema.parse(req.body.shipmentRegistration);
           const result = await prisma.$transaction(async (tx: any) => {
             const currentJob = await tx.job.findUnique({
               where: { id },
@@ -169,47 +164,86 @@ export default async function handler(req: any, res: any) {
               0,
               ...currentJob.parcels.map((parcel: any) => parcel.boxNumber),
             );
-            if (!currentJob.courierId || !currentJob.shipmentDate) {
-              return { error: 'Set the shipment date and courier before registering boxes' };
-            }
-            if (shipment.boxNumber > expectedBoxes) {
-              return { error: 'Box number exceeds the job box count' };
+            if (!expectedBoxes) {
+              return { error: 'Set the number of boxes in the preparation details before registering shipments' };
             }
 
-            const existingParcel = await tx.parcel.findUnique({
-              where: { jobId_boxNumber: { jobId: id, boxNumber: shipment.boxNumber } },
-            });
-            const trackingNumber = shipment.trackingNumber === undefined
-              ? existingParcel?.trackingNumber ?? null
-              : shipment.trackingNumber.trim() || null;
-            const parcelData = {
-              trackingNumber,
-              shippingCost: shipment.shippingCost === undefined
-                ? existingParcel?.shippingCost ?? null
-                : shipment.shippingCost,
-              shippedAt: existingParcel?.shippedAt ?? new Date(),
-              ...(existingParcel?.trackingNumber !== trackingNumber
-                ? { trackingStatus: null, trackingUpdatedAt: null }
-                : {}),
+            const shipmentDate = registration.shipmentDate
+              ? new Date(registration.shipmentDate)
+              : currentJob.shipmentDate ?? new Date();
+            const courierId = registration.courierId ?? currentJob.courierId;
+            if (!courierId) {
+              return { error: 'Set the courier before registering shipments' };
+            }
+
+            const existingByBox = new Map<number, any>(
+              currentJob.parcels.map((parcel: any) => [parcel.boxNumber, parcel] as [number, any]),
+            );
+            const usedBoxNumbers = new Set<number>();
+            const nextFreeBoxNumber = () => {
+              for (let boxNumber = 1; boxNumber <= expectedBoxes; boxNumber += 1) {
+                if (usedBoxNumbers.has(boxNumber)) continue;
+                const parcel = existingByBox.get(boxNumber);
+                if (!parcel || !parcel.shippedAt) return boxNumber;
+              }
+              return null;
             };
 
-            if (existingParcel) {
-              await tx.parcel.update({ where: { id: existingParcel.id }, data: parcelData });
-            } else {
-              await tx.parcel.create({
-                data: { jobId: id, boxNumber: shipment.boxNumber, ...parcelData },
-              });
+            for (const box of registration.boxes) {
+              let boxNumber: number;
+              if (box.boxNumber !== undefined) {
+                if (box.boxNumber > expectedBoxes) {
+                  return { error: 'Box number exceeds the job box count' };
+                }
+                if (usedBoxNumbers.has(box.boxNumber)) {
+                  return { error: 'Duplicate box number in shipment registration' };
+                }
+                boxNumber = box.boxNumber;
+              } else {
+                const freeBoxNumber = nextFreeBoxNumber();
+                if (freeBoxNumber === null) {
+                  return { error: 'All declared boxes are already registered as sent' };
+                }
+                boxNumber = freeBoxNumber;
+              }
+              usedBoxNumbers.add(boxNumber);
+
+              const existingParcel: any = existingByBox.get(boxNumber);
+              const trackingNumber = box.trackingNumber === undefined
+                ? existingParcel?.trackingNumber ?? null
+                : box.trackingNumber.trim() || null;
+              const shippingCost = box.shippingCost === undefined
+                ? existingParcel?.shippingCost ?? null
+                : box.shippingCost;
+              const shippedAt = box.shippedAt
+                ? new Date(box.shippedAt)
+                : existingParcel?.shippedAt ?? shipmentDate;
+              const parcelData = {
+                trackingNumber,
+                shippingCost,
+                shippedAt,
+                ...(existingParcel?.trackingNumber !== trackingNumber
+                  ? { trackingStatus: null, trackingUpdatedAt: null }
+                  : {}),
+              };
+
+              if (existingParcel) {
+                await tx.parcel.update({ where: { id: existingParcel.id }, data: parcelData });
+              } else {
+                await tx.parcel.create({
+                  data: { jobId: id, boxNumber, ...parcelData },
+                });
+              }
             }
 
             const parcels = await tx.parcel.findMany({
               where: { jobId: id },
               orderBy: { boxNumber: 'asc' },
             });
+            const shippedCount = parcels.filter((parcel: any) => parcel.shippedAt).length;
             const allBoxesShipped = expectedBoxes > 0
-              && parcels.length === expectedBoxes
-              && Array.from({ length: expectedBoxes }, (_, index) =>
-                parcels.find((parcel: any) => parcel.boxNumber === index + 1)?.shippedAt,
-              ).every(Boolean);
+              && Array.from({ length: expectedBoxes }, (_, index) => index + 1)
+                .every((boxNumber) => parcels.find((parcel: any) => parcel.boxNumber === boxNumber)?.shippedAt);
             const pricedParcels = parcels.filter((parcel: any) => parcel.shippingCost !== null);
             const parcelTotal = pricedParcels.reduce(
               (total: number, parcel: any) => total + Number(parcel.shippingCost),
@@ -217,17 +251,14 @@ export default async function handler(req: any, res: any) {
             );
             const status = allBoxesShipped
               ? currentJob.status === 'COMPLETED' ? 'COMPLETED' : 'SHIPPED'
-              : currentJob.status === 'SHIPPED' || currentJob.status === 'COMPLETED'
-                ? 'PREPARING'
-                : currentJob.status;
-            const shipmentDate = currentJob.shipmentDate ?? new Date();
+              : shippedCount > 0
+                ? currentJob.status === 'COMPLETED' ? 'COMPLETED' : 'PARTIALLY_SHIPPED'
+                : ['SHIPPED', 'PARTIALLY_SHIPPED', 'COMPLETED'].includes(currentJob.status)
+                  ? 'PREPARING'
+                  : currentJob.status;
+            const shippingPaidBy = registration.shippingPaidBy ?? currentJob.shippingPaidBy;
 
-            if (
-              currentJob.shippingPaidBy === 'AGENT'
-              && expectedBoxes > 0
-              && pricedParcels.length === expectedBoxes
-              && parcelTotal > 0
-            ) {
+            if (shippingPaidBy === 'AGENT' && parcelTotal > 0) {
               const existingShippingExpense = await tx.expense.findFirst({
                 where: { jobId: id, expenseType: 'SHIPPING' },
               });
@@ -255,6 +286,8 @@ export default async function handler(req: any, res: any) {
               data: {
                 status,
                 shipmentDate,
+                courierId,
+                ...(registration.shippingPaidBy ? { shippingPaidBy: registration.shippingPaidBy } : {}),
                 ...(pricedParcels.length ? { shippingCost: parcelTotal } : {}),
               },
               include: {
@@ -287,54 +320,17 @@ export default async function handler(req: any, res: any) {
 
         const validated = jobUpdateSchema.parse(req.body);
 
-        const { parcels, ...jobFields } = validated;
-        const updateData: any = { ...jobFields };
+        const updateData: any = { ...validated };
         if (validated.purchaseDate) updateData.purchaseDate = new Date(validated.purchaseDate);
         if (validated.preparationDate !== undefined) updateData.preparationDate = validated.preparationDate ? new Date(validated.preparationDate) : null;
         if (validated.shipmentDate !== undefined) updateData.shipmentDate = validated.shipmentDate ? new Date(validated.shipmentDate) : null;
 
         const job = await prisma.$transaction(async (tx: any) => {
-          let parcelTotal: number | undefined;
-          let allParcelCostsKnown = false;
           const currentJob = await tx.job.findUnique({
             where: { id },
-            select: { boxesCount: true, status: true },
+            select: { boxesCount: true, status: true, shippingCost: true, shippingPaidBy: true },
           });
           if (!currentJob) return null;
-
-          if (parcels !== undefined) {
-            const existingParcels = await tx.parcel.findMany({ where: { jobId: id } });
-            const existingByBox = new Map(existingParcels.map((parcel: any) => [parcel.boxNumber, parcel]));
-            const boxNumbers = parcels.map((parcel) => parcel.boxNumber);
-            await tx.parcel.deleteMany({
-              where: { jobId: id, boxNumber: { notIn: boxNumbers.length ? boxNumbers : [-1] } },
-            });
-
-            for (const parcel of parcels) {
-              const existing: any = existingByBox.get(parcel.boxNumber);
-              const trackingNumber = parcel.trackingNumber?.trim() || null;
-              const shippingCost = parcel.shippingCost ?? null;
-              if (existing) {
-                const trackingChanged = existing.trackingNumber !== trackingNumber;
-                await tx.parcel.update({
-                  where: { id: existing.id },
-                  data: {
-                    trackingNumber,
-                    shippingCost,
-                    ...(trackingChanged ? { trackingStatus: null, trackingUpdatedAt: null } : {}),
-                  },
-                });
-              } else {
-                await tx.parcel.create({
-                  data: { jobId: id, boxNumber: parcel.boxNumber, trackingNumber, shippingCost },
-                });
-              }
-            }
-
-            parcelTotal = getParcelTotal(parcels);
-            allParcelCostsKnown = parcels.length > 0 && parcels.every((parcel) => parcel.shippingCost !== undefined);
-            if (parcelTotal !== undefined) updateData.shippingCost = parcelTotal;
-          }
 
           const updatedParcels = await tx.parcel.findMany({
             where: { jobId: id },
@@ -345,15 +341,10 @@ export default async function handler(req: any, res: any) {
             ...updatedParcels.map((parcel: any) => parcel.boxNumber),
           );
           const allBoxesShipped = expectedBoxes > 0
-            && updatedParcels.length === expectedBoxes
-            && Array.from({ length: expectedBoxes }, (_, index) =>
-              updatedParcels.find((parcel: any) => parcel.boxNumber === index + 1)?.shippedAt,
-            ).every(Boolean);
-          const requestedStatus = updateData.status ?? currentJob.status;
-          if (!allBoxesShipped && (requestedStatus === 'SHIPPED' || requestedStatus === 'COMPLETED')) {
-            updateData.status = currentJob.status === 'SHIPPED' || currentJob.status === 'COMPLETED'
-              ? 'PREPARING'
-              : currentJob.status;
+            && Array.from({ length: expectedBoxes }, (_, index) => index + 1)
+              .every((boxNumber) => updatedParcels.find((parcel: any) => parcel.boxNumber === boxNumber)?.shippedAt);
+          if (updateData.status && ['SHIPPED', 'PARTIALLY_SHIPPED', 'COMPLETED'].includes(updateData.status) && !allBoxesShipped) {
+            updateData.status = currentJob.status;
           }
 
           const updatedJob = await tx.job.update({
@@ -414,7 +405,13 @@ export default async function handler(req: any, res: any) {
           }
 
           // Check if we need to create or update shipping expense
-          if (validated.shippingPaidBy === 'AGENT' && allParcelCostsKnown && parcelTotal !== undefined && parcelTotal > 0) {
+          const pricedParcels = updatedParcels.filter((parcel: any) => parcel.shippingCost !== null);
+          const parcelTotal = pricedParcels.length > 0
+            ? pricedParcels.reduce((total: number, parcel: any) => total + Number(parcel.shippingCost), 0)
+            : undefined;
+          const shippingPaidBy = validated.shippingPaidBy ?? currentJob.shippingPaidBy;
+          const shippingAmount = parcelTotal ?? validated.shippingCost ?? Number(currentJob.shippingCost ?? 0);
+          if (shippingPaidBy === 'AGENT' && shippingAmount > 0) {
             const existingShippingExpense = await tx.expense.findFirst({
               where: {
                 jobId: id,
@@ -432,7 +429,7 @@ export default async function handler(req: any, res: any) {
               await tx.expense.update({
                 where: { id: existingShippingExpense.id },
                 data: {
-                  amount: parcelTotal,
+                  amount: shippingAmount,
                   paidBy: 'AGENT',
                   paymentDate,
                 },
@@ -442,7 +439,7 @@ export default async function handler(req: any, res: any) {
                 data: {
                   jobId: id,
                   expenseType: 'SHIPPING',
-                  amount: parcelTotal,
+                  amount: shippingAmount,
                   paidBy: 'AGENT',
                   paymentDate,
                   reimbursementStatus: 'PENDING',
@@ -582,16 +579,10 @@ export default async function handler(req: any, res: any) {
   if (req.method === 'POST') {
     try {
       const validated = jobSchema.parse(req.body);
-      const { parcels: submittedParcels, ...jobFields } = validated;
-      const parcels: Array<z.infer<typeof parcelSchema>> = submittedParcels ?? Array.from(
-        { length: validated.boxesCount || 0 },
-        (_, index) => ({ boxNumber: index + 1 }),
-      );
-      if (validated.status === 'SHIPPED' || validated.status === 'COMPLETED') {
+      const jobFields = validated;
+      if (['SHIPPED', 'PARTIALLY_SHIPPED', 'COMPLETED'].includes(validated.status)) {
         return res.status(400).json({ error: 'Register each box shipment before marking the job as shipped' });
       }
-      const parcelTotal = getParcelTotal(parcels);
-      const allParcelCostsKnown = parcels.length > 0 && parcels.every((parcel) => parcel.shippingCost !== undefined);
 
       // Generate job reference
       const lastJob = await prisma.job.findFirst({
@@ -612,14 +603,6 @@ export default async function handler(req: any, res: any) {
         const newJob = await tx.job.create({
           data: {
             ...jobFields,
-            shippingCost: parcelTotal ?? validated.shippingCost,
-            parcels: {
-              create: parcels.map((parcel) => ({
-                boxNumber: parcel.boxNumber,
-                trackingNumber: parcel.trackingNumber?.trim() || null,
-                shippingCost: parcel.shippingCost ?? null,
-              })),
-            },
             purchaseDate: new Date(validated.purchaseDate),
             preparationDate: validated.preparationDate ? new Date(validated.preparationDate) : null,
             shipmentDate: validated.shipmentDate ? new Date(validated.shipmentDate) : null,
@@ -647,12 +630,12 @@ export default async function handler(req: any, res: any) {
         }
 
         // Auto-create expense for shipping if paid by AGENT
-        if (validated.shippingPaidBy === 'AGENT' && allParcelCostsKnown && parcelTotal !== undefined && parcelTotal > 0) {
+        if (validated.shippingPaidBy === 'AGENT' && validated.shippingCost && validated.shippingCost > 0) {
           await tx.expense.create({
             data: {
               jobId: newJob.id,
               expenseType: 'SHIPPING',
-              amount: parcelTotal,
+              amount: validated.shippingCost,
               paidBy: 'AGENT',
               paymentDate: validated.shipmentDate ? new Date(validated.shipmentDate) : new Date(),
               reimbursementStatus: 'PENDING',
