@@ -35,6 +35,7 @@ export interface Expense {
   paidBy: 'AGENT' | 'RESELLER';
   paymentDate?: string;
   reimbursementStatus: 'NOT_REQUIRED' | 'PENDING' | 'PARTIALLY_REIMBURSED' | 'FULLY_REIMBURSED';
+  outstandingAmount?: number;
   createdAt: string;
   updatedAt: string;
   reimbursementAllocations?: ReimbursementAllocation[];
@@ -133,6 +134,7 @@ export interface Job {
   servicePayments?: ServicePayment[];
   totalServicePayments?: number;
   totalReimbursements?: number;
+  outstandingServiceFee?: number;
 }
 
 export interface Settings {

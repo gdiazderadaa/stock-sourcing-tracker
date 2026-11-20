@@ -10,7 +10,7 @@ A lightweight, responsive web application for managing stock sourcing jobs for a
 - **Reimbursement System**: Record reimbursements with flexible allocations across multiple jobs
 - **Dashboard**: Overview of metrics, recent activity, and items requiring attention
 - **Mobile-First Design**: Responsive layout with sidebar navigation on desktop and bottom navigation on mobile
-- **Authentication**: Single-user login using environment credentials and a bearer token
+- **Authentication**: Role-based login (`admin` and read-only `viewer`/reseller) using environment credentials and a signed bearer token
 
 ## Tech Stack
 
@@ -54,11 +54,16 @@ DATABASE_URL=postgresql://user:password@host:port/database?sslmode=require
 APP_URL=http://localhost:5173
 ADMIN_EMAIL=admin@example.com
 ADMIN_PASSWORD=your-secure-password
+RESELLER_EMAIL=reseller@example.com
+RESELLER_PASSWORD=your-secure-password
+AUTH_SECRET=your-random-secret
 ```
 
 `DATABASE_URL` must be set to the intended database. In this workspace, the local `.env` points to the shared application database; do not use it for migration development.
 
-`ADMIN_EMAIL` and `ADMIN_PASSWORD` are checked by `/api/auth`. The current auth flow returns a bearer token and does not use Prisma `User`/`Session` tables. `AUTH_SECRET` is not used by the current implementation.
+`ADMIN_EMAIL`/`ADMIN_PASSWORD` and `RESELLER_EMAIL`/`RESELLER_PASSWORD` are checked by `/api/auth`, which assigns the `admin` or `viewer` role. `AUTH_SECRET` signs the bearer token (HMAC-SHA256, 30-day expiry); if unset it falls back to `ADMIN_PASSWORD`. The auth flow does not use Prisma `User`/`Session` tables.
+
+The `viewer` role is read-only: all write endpoints return 403, and job payloads are projected server-side to hide internal financial fields (`purchaseAmount`, `agreedServiceFee`, `paidBy`, gift cards). Viewers keep access to tracking/shipping data, job stats, and actionable amounts (outstanding service fees and reimbursement balances). The Financial and Settings pages are admin-only.
 
 ## Aiven PostgreSQL Setup
 
@@ -224,6 +229,9 @@ Add the following environment variables in your Vercel project settings:
 - `APP_URL`: Your production URL (e.g., `https://your-app.vercel.app`)
 - `ADMIN_EMAIL`: Admin email
 - `ADMIN_PASSWORD`: Admin password
+- `RESELLER_EMAIL`: Reseller (viewer) email
+- `RESELLER_PASSWORD`: Reseller (viewer) password
+- `AUTH_SECRET`: Secret used to sign session tokens
 
 ### 4. Deploy to Vercel
 
@@ -311,7 +319,8 @@ Never use `prisma db push` against the shared application database after adoptin
 
 ### Authentication Issues
 
-- Confirm `ADMIN_EMAIL` and `ADMIN_PASSWORD` match the deployment environment
+- Confirm `ADMIN_EMAIL`/`ADMIN_PASSWORD` (or `RESELLER_EMAIL`/`RESELLER_PASSWORD` for the viewer account) match the deployment environment
+- Tokens are HMAC-signed with `AUTH_SECRET` and expire after 30 days; changing the secret invalidates all sessions
 - The client stores a bearer token in local storage; authentication is not backed by database sessions
 
 ### Build Errors
@@ -350,7 +359,7 @@ npm run prisma:studio
 ## Security Considerations
 
 - Never commit `.env` files or secrets to version control
-- Do not assume the current random bearer token is a persisted or cryptographically verified session
+- Session tokens are HMAC-signed and expire after 30 days, but they are not persisted or revocable server-side
 - Enable SSL for all database connections
 - Keep dependencies updated: `npm audit fix`
 - Review Vercel security headers if needed

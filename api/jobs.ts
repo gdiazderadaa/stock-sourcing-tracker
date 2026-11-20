@@ -60,6 +60,74 @@ const withExpenseReimbursementStatuses = (job: any) => ({
   })),
 });
 
+// Viewer (reseller) projection: hides internal financial fields
+// (purchase amount, service fee, paidBy, gift cards) but keeps
+// shipping/tracking data and the amounts that require action
+// (outstanding service fee and reimbursement balances).
+const toViewerJob = (job: any) => {
+  const {
+    giftCards: _giftCards,
+    purchaseAmount: _purchaseAmount,
+    purchasePaidBy: _purchasePaidBy,
+    agreedServiceFee,
+    shippingPaidBy: _shippingPaidBy,
+    ...rest
+  } = job;
+
+  const servicePayments = (job.servicePayments || []).map((payment: any) => ({
+    id: payment.id,
+    jobId: payment.jobId,
+    amount: payment.amount,
+    paymentDate: payment.paymentDate,
+    notes: payment.notes,
+    createdAt: payment.createdAt,
+  }));
+  const totalServicePayments = servicePayments.reduce(
+    (sum: number, payment: any) => sum + Number(payment.amount),
+    0,
+  );
+
+  const expenses = (job.expenses || []).map((expense: any) => {
+    const reimbursed = (expense.reimbursementAllocations || []).reduce(
+      (total: number, allocation: any) => total + Number(allocation.allocatedAmount),
+      0,
+    );
+    return {
+      id: expense.id,
+      jobId: expense.jobId,
+      expenseType: expense.expenseType,
+      amount: expense.amount,
+      paymentDate: expense.paymentDate,
+      createdAt: expense.createdAt,
+      updatedAt: expense.updatedAt,
+      reimbursementStatus: getExpenseReimbursementStatus(expense),
+      outstandingAmount: Math.max(0, Number(expense.amount) - reimbursed),
+    };
+  });
+
+  const totalReimbursements = (job.expenses || [])
+    .filter((expense: any) => expense.paidBy === 'AGENT')
+    .reduce(
+      (total: number, expense: any) =>
+        total +
+        (expense.reimbursementAllocations || []).reduce(
+          (sum: number, allocation: any) => sum + Number(allocation.allocatedAmount),
+          0,
+        ),
+      0,
+    );
+
+  return {
+    ...rest,
+    expenses,
+    servicePayments,
+    giftCards: [],
+    totalServicePayments,
+    totalReimbursements,
+    outstandingServiceFee: Number(agreedServiceFee ?? 0) - totalServicePayments,
+  };
+};
+
 const jobSchema = z.object({
   purchaseDate: z.string(),
   storeId: z.string(),
@@ -110,6 +178,10 @@ export default async function handler(req: any, res: any) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 
+  if (req.method !== 'GET' && user.role !== 'admin') {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
+
   const { id } = req.query;
 
   // Handle individual job operations if id is provided
@@ -142,7 +214,8 @@ export default async function handler(req: any, res: any) {
         }
 
         console.log('GET /api/jobs - Job found:', job.jobReference);
-        return res.status(200).json(withExpenseReimbursementStatuses(withShippingSummary(job)));
+        const result = withExpenseReimbursementStatuses(withShippingSummary(job));
+        return res.status(200).json(user.role === 'viewer' ? toViewerJob(result) : result);
       } catch (error) {
         console.error('Get job error:', error);
         return res.status(500).json({ error: 'Internal server error' });
@@ -605,7 +678,8 @@ export default async function handler(req: any, res: any) {
         });
       });
 
-      return res.status(200).json(jobsWithStatus);
+      const output = user.role === 'viewer' ? jobsWithStatus.map(toViewerJob) : jobsWithStatus;
+      return res.status(200).json(output);
     } catch (error) {
       console.error('Get jobs error:', error);
       return res.status(500).json({ error: 'Internal server error' });

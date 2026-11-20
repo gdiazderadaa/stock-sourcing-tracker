@@ -15,6 +15,10 @@ export default async function handler(req: any, res: any) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 
+  if (req.method !== 'GET' && user.role !== 'admin') {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
+
   if (req.method === 'GET') {
     try {
       const { startDate, endDate } = req.query;
@@ -39,7 +43,22 @@ export default async function handler(req: any, res: any) {
         orderBy: { paymentDate: 'desc' },
       });
 
-      return res.status(200).json(servicePayments);
+      const projected = user.role === 'viewer'
+        ? servicePayments.map((payment: any) => ({
+            ...payment,
+            job: payment.job
+              ? {
+                  id: payment.job.id,
+                  jobReference: payment.job.jobReference,
+                  store: payment.job.store
+                    ? { id: payment.job.store.id, name: payment.job.store.name }
+                    : undefined,
+                }
+              : undefined,
+          }))
+        : servicePayments;
+
+      return res.status(200).json(projected);
     } catch (error) {
       console.error('Get service payments error:', error);
       return res.status(500).json({ error: 'Internal server error' });

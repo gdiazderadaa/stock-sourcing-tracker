@@ -13,6 +13,10 @@ export default async function handler(req: any, res: any) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 
+  if (req.method !== 'GET' && user.role !== 'admin') {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
+
   if (req.method === 'GET') {
     try {
       const stores = await prisma.store.findMany({

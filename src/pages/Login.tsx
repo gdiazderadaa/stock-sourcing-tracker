@@ -18,7 +18,7 @@ export default function Login() {
 
     try {
       const response = await api.auth.login(email, password);
-      login(response.token);
+      login(response.token, response.user?.role);
       navigate('/');
     } catch (error: any) {
       setError(error.message || 'Login failed');

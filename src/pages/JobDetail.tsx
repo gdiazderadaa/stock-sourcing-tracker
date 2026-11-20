@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { api } from '../lib/api';
+import { useAuth } from '../contexts/AuthContext';
 import type { Courier, Expense, Job, Parcel } from '../types';
 import { ArrowLeft, Edit, Trash2, Plus, Save, X } from 'lucide-react';
 
@@ -50,6 +51,7 @@ const getTrackingUrl = (provider: string | undefined, courierName: string | unde
 export default function JobDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { isViewer } = useAuth();
 
   const [job, setJob] = useState<Job | null>(null);
   const [loading, setLoading] = useState(true);
@@ -482,7 +484,8 @@ export default function JobDetail() {
   const purchaseExpense = job.expenses?.find(e => e.expenseType === 'PURCHASE');
   const shippingExpense = job.expenses?.find(e => e.expenseType === 'SHIPPING');
   const totalServicePaid = job.servicePayments?.reduce((sum, p) => sum + Number(p.amount), 0) || 0;
-  const outstandingServiceFee = Number(job.agreedServiceFee) - totalServicePaid;
+  const outstandingServiceFee = job.outstandingServiceFee
+    ?? (Number(job.agreedServiceFee ?? 0) - totalServicePaid);
   const boxCount = Math.max(
     job.boxesCount || 0,
     ...(job.parcels?.map((parcel) => parcel.boxNumber) || []),
@@ -511,22 +514,24 @@ export default function JobDetail() {
             </span>
           </div>
         </div>
-        <div className="flex w-full gap-2 sm:w-auto">
-          <Link
-            to={`/jobs/${job.id}/edit`}
-            className="flex flex-1 items-center justify-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors sm:flex-none"
-          >
-            <Edit className="w-4 h-4" />
-            Edit
-          </Link>
-          <button
-            onClick={handleDelete}
-            className="flex flex-1 items-center justify-center gap-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors sm:flex-none"
-          >
-            <Trash2 className="w-4 h-4" />
-            Delete
-          </button>
-        </div>
+        {!isViewer && (
+          <div className="flex w-full gap-2 sm:w-auto">
+            <Link
+              to={`/jobs/${job.id}/edit`}
+              className="flex flex-1 items-center justify-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors sm:flex-none"
+            >
+              <Edit className="w-4 h-4" />
+              Edit
+            </Link>
+            <button
+              onClick={handleDelete}
+              className="flex flex-1 items-center justify-center gap-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors sm:flex-none"
+            >
+              <Trash2 className="w-4 h-4" />
+              Delete
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Purchase Details */}
@@ -593,23 +598,25 @@ export default function JobDetail() {
         <div className="min-w-0 bg-white rounded-lg shadow p-4 sm:p-6">
           <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <h2 className="text-lg font-semibold">Shipping Details</h2>
-            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-              <button
-                type="button"
-                onClick={() => openRegisterModal()}
-                disabled={boxCount === 0 || registeredBoxesCount >= boxCount}
-                className="w-full rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
-              >
-                Register shipment
-              </button>
-              <button
-                type="button"
-                onClick={openShipmentEditor}
-                className="w-full rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 sm:w-auto"
-              >
-                {job.shipmentDate || job.courierId ? 'Edit shipment details' : 'Set shipment details'}
-              </button>
-            </div>
+            {!isViewer && (
+              <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+                <button
+                  type="button"
+                  onClick={() => openRegisterModal()}
+                  disabled={boxCount === 0 || registeredBoxesCount >= boxCount}
+                  className="w-full rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+                >
+                  Register shipment
+                </button>
+                <button
+                  type="button"
+                  onClick={openShipmentEditor}
+                  className="w-full rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 sm:w-auto"
+                >
+                  {job.shipmentDate || job.courierId ? 'Edit shipment details' : 'Set shipment details'}
+                </button>
+              </div>
+            )}
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
@@ -682,13 +689,15 @@ export default function JobDetail() {
                           {parcel.shippingCost != null && (
                             <span className="text-gray-700">£{Number(parcel.shippingCost).toFixed(2)}</span>
                           )}
-                          <button
-                            type="button"
-                            onClick={() => openRegisterModal(parcel)}
-                            className="font-medium text-blue-700 underline hover:text-blue-900"
-                          >
-                            Edit
-                          </button>
+                          {!isViewer && (
+                            <button
+                              type="button"
+                              onClick={() => openRegisterModal(parcel)}
+                              className="font-medium text-blue-700 underline hover:text-blue-900"
+                            >
+                              Edit
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>
@@ -722,29 +731,31 @@ export default function JobDetail() {
       <div className="bg-white rounded-lg shadow p-6">
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-lg font-semibold">Expenses</h2>
-          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-            <button
-              onClick={() => handleAddExpense('PURCHASE')}
-              className="flex w-full items-center justify-center gap-2 px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm sm:w-auto"
-            >
-              <Plus className="w-4 h-4" />
-              Add Purchase
-            </button>
-            <button
-              onClick={() => handleAddExpense('SHIPPING')}
-              className="flex w-full items-center justify-center gap-2 px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm sm:w-auto"
-            >
-              <Plus className="w-4 h-4" />
-              Add Shipping
-            </button>
-            <button
-              onClick={() => setShowAddReimbursement(true)}
-              className="flex w-full items-center justify-center gap-2 px-3 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors text-sm sm:w-auto"
-            >
-              <Plus className="w-4 h-4" />
-              Record Reimbursement
-            </button>
-          </div>
+          {!isViewer && (
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+              <button
+                onClick={() => handleAddExpense('PURCHASE')}
+                className="flex w-full items-center justify-center gap-2 px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm sm:w-auto"
+              >
+                <Plus className="w-4 h-4" />
+                Add Purchase
+              </button>
+              <button
+                onClick={() => handleAddExpense('SHIPPING')}
+                className="flex w-full items-center justify-center gap-2 px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm sm:w-auto"
+              >
+                <Plus className="w-4 h-4" />
+                Add Shipping
+              </button>
+              <button
+                onClick={() => setShowAddReimbursement(true)}
+                className="flex w-full items-center justify-center gap-2 px-3 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors text-sm sm:w-auto"
+              >
+                <Plus className="w-4 h-4" />
+                Record Reimbursement
+              </button>
+            </div>
+          )}
         </div>
 
         {purchaseExpense && (
@@ -752,24 +763,33 @@ export default function JobDetail() {
             <div className="flex justify-between items-center">
               <div>
                 <div className="font-medium">Purchase Expense</div>
-                <div className="text-sm text-gray-600">
-                  Paid by: {purchaseExpense.paidBy}
-                </div>
+                {purchaseExpense.paidBy && (
+                  <div className="text-sm text-gray-600">
+                    Paid by: {purchaseExpense.paidBy}
+                  </div>
+                )}
               </div>
               <div className="flex items-center gap-3">
-                <button
-                  onClick={() => handleDeleteExpense(purchaseExpense.id)}
-                  disabled={!canDeleteExpense(purchaseExpense)}
-                  title={canDeleteExpense(purchaseExpense) ? 'Delete expense' : 'Cannot delete: reimbursement recorded'}
-                  className="p-1.5 text-gray-400 hover:text-red-600 transition-colors disabled:opacity-40 disabled:hover:text-gray-400"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+                {!isViewer && (
+                  <button
+                    onClick={() => handleDeleteExpense(purchaseExpense.id)}
+                    disabled={!canDeleteExpense(purchaseExpense)}
+                    title={canDeleteExpense(purchaseExpense) ? 'Delete expense' : 'Cannot delete: reimbursement recorded'}
+                    className="p-1.5 text-gray-400 hover:text-red-600 transition-colors disabled:opacity-40 disabled:hover:text-gray-400"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
                 <div className="text-right">
                   <div className="font-medium">£{Number(purchaseExpense.amount).toFixed(2)}</div>
                   <div className="text-sm text-gray-600">
                     {purchaseExpense.reimbursementStatus.replace('_', ' ')}
                   </div>
+                  {isViewer && purchaseExpense.outstandingAmount != null && purchaseExpense.outstandingAmount > 0 && (
+                    <div className="text-sm text-orange-600">
+                      Outstanding: £{purchaseExpense.outstandingAmount.toFixed(2)}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -781,24 +801,33 @@ export default function JobDetail() {
             <div className="flex justify-between items-center">
               <div>
                 <div className="font-medium">Shipping Expense</div>
-                <div className="text-sm text-gray-600">
-                  Paid by: {shippingExpense.paidBy}
-                </div>
+                {shippingExpense.paidBy && (
+                  <div className="text-sm text-gray-600">
+                    Paid by: {shippingExpense.paidBy}
+                  </div>
+                )}
               </div>
               <div className="flex items-center gap-3">
-                <button
-                  onClick={() => handleDeleteExpense(shippingExpense.id)}
-                  disabled={!canDeleteExpense(shippingExpense)}
-                  title={canDeleteExpense(shippingExpense) ? 'Delete expense' : 'Cannot delete: reimbursement recorded'}
-                  className="p-1.5 text-gray-400 hover:text-red-600 transition-colors disabled:opacity-40 disabled:hover:text-gray-400"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+                {!isViewer && (
+                  <button
+                    onClick={() => handleDeleteExpense(shippingExpense.id)}
+                    disabled={!canDeleteExpense(shippingExpense)}
+                    title={canDeleteExpense(shippingExpense) ? 'Delete expense' : 'Cannot delete: reimbursement recorded'}
+                    className="p-1.5 text-gray-400 hover:text-red-600 transition-colors disabled:opacity-40 disabled:hover:text-gray-400"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
                 <div className="text-right">
                   <div className="font-medium">£{Number(shippingExpense.amount).toFixed(2)}</div>
                   <div className="text-sm text-gray-600">
                     {shippingExpense.reimbursementStatus.replace('_', ' ')}
                   </div>
+                  {isViewer && shippingExpense.outstandingAmount != null && shippingExpense.outstandingAmount > 0 && (
+                    <div className="text-sm text-orange-600">
+                      Outstanding: £{shippingExpense.outstandingAmount.toFixed(2)}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -814,20 +843,24 @@ export default function JobDetail() {
       <div className="bg-white rounded-lg shadow p-6">
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-semibold">Service Fee</h2>
-          <button
-            onClick={() => setShowAddPayment(true)}
-            className="flex items-center gap-2 px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm"
-          >
-            <Plus className="w-4 h-4" />
-            Record Payment
-          </button>
+          {!isViewer && (
+            <button
+              onClick={() => setShowAddPayment(true)}
+              className="flex items-center gap-2 px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm"
+            >
+              <Plus className="w-4 h-4" />
+              Record Payment
+            </button>
+          )}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="p-4 bg-gray-50 rounded-lg">
-            <div className="text-sm text-gray-600">Agreed Fee</div>
-            <div className="text-xl font-bold">£{Number(job.agreedServiceFee).toFixed(2)}</div>
-          </div>
+        <div className={`grid grid-cols-1 gap-4 ${isViewer ? 'md:grid-cols-2' : 'md:grid-cols-3'}`}>
+          {!isViewer && (
+            <div className="p-4 bg-gray-50 rounded-lg">
+              <div className="text-sm text-gray-600">Agreed Fee</div>
+              <div className="text-xl font-bold">£{Number(job.agreedServiceFee).toFixed(2)}</div>
+            </div>
+          )}
           <div className="p-4 bg-gray-50 rounded-lg">
             <div className="text-sm text-gray-600">Received</div>
             <div className="text-xl font-bold">£{totalServicePaid.toFixed(2)}</div>

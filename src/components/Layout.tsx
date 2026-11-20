@@ -4,13 +4,17 @@ import { useAuth } from '../contexts/AuthContext';
 
 export default function Layout() {
   const location = useLocation();
-  const { logout } = useAuth();
+  const { logout, isViewer } = useAuth();
 
   const navItems = [
     { path: '/', label: 'Dashboard', icon: Home },
     { path: '/jobs', label: 'Jobs', icon: Package },
-    { path: '/financial', label: 'Financial', icon: DollarSign },
-    { path: '/settings', label: 'Settings', icon: Settings },
+    ...(isViewer
+      ? []
+      : [
+          { path: '/financial', label: 'Financial', icon: DollarSign },
+          { path: '/settings', label: 'Settings', icon: Settings },
+        ]),
   ];
 
   const handleLogout = async () => {

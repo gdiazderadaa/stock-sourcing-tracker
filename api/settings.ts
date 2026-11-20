@@ -1,5 +1,5 @@
 import { prisma } from '../api-lib/prisma.js';
-import { getSessionFromRequest } from '../api-lib/auth.js';
+import { requireAdmin } from '../api-lib/auth.js';
 import { z } from 'zod';
 
 const settingsSchema = z.object({
@@ -7,9 +7,9 @@ const settingsSchema = z.object({
 });
 
 export default async function handler(req: any, res: any) {
-  const user = await getSessionFromRequest(req);
+  const user = await requireAdmin(req, res);
   if (!user) {
-    return res.status(401).json({ error: 'Unauthorized' });
+    return;
   }
 
   if (req.method === 'GET') {

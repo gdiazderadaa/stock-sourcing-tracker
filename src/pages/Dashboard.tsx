@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { api } from '../lib/api';
+import { useAuth } from '../contexts/AuthContext';
 import type { DashboardData } from '../types';
 import { Package, Truck, CheckCircle, AlertCircle, Clock, PoundSterling, Plus } from 'lucide-react';
 import MonthSelector from '../components/MonthSelector';
 
 export default function Dashboard() {
   const navigate = useNavigate();
+  const { isViewer } = useAuth();
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedMonth, setSelectedMonth] = useState<string | null>(null);
@@ -54,13 +56,15 @@ export default function Dashboard() {
         <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
         <div className="flex items-center gap-2">
           <MonthSelector selectedMonth={selectedMonth} onMonthChange={setSelectedMonth} />
-          <Link
-            to="/jobs/new"
-            className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-          >
-            <Plus className="w-5 h-5" />
-            New Job
-          </Link>
+          {!isViewer && (
+            <Link
+              to="/jobs/new"
+              className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+            >
+              <Plus className="w-5 h-5" />
+              New Job
+            </Link>
+          )}
         </div>
       </div>
 
@@ -133,16 +137,20 @@ export default function Dashboard() {
           value={metrics.totalBoxes}
           icon={Truck}
         />
-        <MetricCard
-          label="Service Fees Generated"
-          value={`£${metrics.totalServiceFeesGenerated.toFixed(2)}`}
-          icon={PoundSterling}
-        />
-        <MetricCard
-          label="Service Fees Received"
-          value={`£${metrics.totalServiceFeesReceived.toFixed(2)}`}
-          icon={PoundSterling}
-        />
+        {!isViewer && (
+          <MetricCard
+            label="Service Fees Generated"
+            value={`£${metrics.totalServiceFeesGenerated.toFixed(2)}`}
+            icon={PoundSterling}
+          />
+        )}
+        {!isViewer && (
+          <MetricCard
+            label="Service Fees Received"
+            value={`£${metrics.totalServiceFeesReceived.toFixed(2)}`}
+            icon={PoundSterling}
+          />
+        )}
         <MetricCard
           label="Outstanding Service Fees"
           value={`£${metrics.outstandingServiceFees.toFixed(2)}`}
@@ -155,11 +163,13 @@ export default function Dashboard() {
           icon={Clock}
           highlight={metrics.outstandingReimbursements > 0}
         />
-        <MetricCard
-          label="Total Expenses Advanced"
-          value={`£${metrics.totalExpensesAdvanced.toFixed(2)}`}
-          icon={PoundSterling}
-        />
+        {!isViewer && (
+          <MetricCard
+            label="Total Expenses Advanced"
+            value={`£${metrics.totalExpensesAdvanced.toFixed(2)}`}
+            icon={PoundSterling}
+          />
+        )}
       </div>
 
       {/* Recent Jobs */}
@@ -171,7 +181,8 @@ export default function Dashboard() {
           <div className="space-y-3">
             {data.recentJobs.map((job) => {
               const totalServicePaid = job.servicePayments?.reduce((sum, p) => sum + Number(p.amount), 0) || 0;
-              const outstandingServiceFee = Number(job.agreedServiceFee) - totalServicePaid;
+              const outstandingServiceFee = job.outstandingServiceFee
+                ?? (Number(job.agreedServiceFee ?? 0) - totalServicePaid);
               const hasIncident = job.purchaseIncident || job.shippingIncident;
 
               return (

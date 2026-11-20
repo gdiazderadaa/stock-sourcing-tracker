@@ -1,6 +1,38 @@
 import { prisma } from '../api-lib/prisma.js';
 import { getSessionFromRequest } from '../api-lib/auth.js';
 
+// Viewer (reseller) projections: strip internal financial fields
+// from job objects embedded in the dashboard payload.
+const toViewerDashboardJob = (job: any) => {
+  const totalServicePaid = (job.servicePayments || []).reduce(
+    (sum: number, p: any) => sum + Number(p.amount),
+    0,
+  );
+  return {
+    id: job.id,
+    jobReference: job.jobReference,
+    purchaseDate: job.purchaseDate,
+    status: job.status,
+    pairsCount: job.pairsCount,
+    purchaseIncident: job.purchaseIncident,
+    shippingIncident: job.shippingIncident,
+    store: job.store ? { id: job.store.id, name: job.store.name } : undefined,
+    servicePayments: (job.servicePayments || []).map((p: any) => ({
+      id: p.id,
+      amount: p.amount,
+      paymentDate: p.paymentDate,
+      notes: p.notes,
+    })),
+    outstandingServiceFee: Number(job.agreedServiceFee ?? 0) - totalServicePaid,
+  };
+};
+
+const toViewerJobRef = (job: any) => ({
+  id: job.id,
+  jobReference: job.jobReference,
+  status: job.status,
+});
+
 export default async function handler(req: any, res: any) {
   console.log('Dashboard request received');
   console.log('Method:', req.method);
@@ -166,23 +198,31 @@ export default async function handler(req: any, res: any) {
 
     console.log('Dashboard data calculated successfully');
 
+    const isViewer = user.role === 'viewer';
+
     res.status(200).json({
       metrics: {
         totalJobs,
         completedJobs,
         totalPairs,
         totalBoxes,
-        totalServiceFeesGenerated,
-        totalServiceFeesReceived,
+        totalServiceFeesGenerated: isViewer ? 0 : totalServiceFeesGenerated,
+        totalServiceFeesReceived: isViewer ? 0 : totalServiceFeesReceived,
         outstandingServiceFees,
         outstandingReimbursements,
-        totalExpensesAdvanced,
+        totalExpensesAdvanced: isViewer ? 0 : totalExpensesAdvanced,
         totalReimbursementsReceived,
       },
-      recentJobs,
-      jobsWithOutstandingReimbursements,
-      jobsWithUnpaidServiceFees,
-      jobsWithIncidents,
+      recentJobs: isViewer ? recentJobs.map(toViewerDashboardJob) : recentJobs,
+      jobsWithOutstandingReimbursements: isViewer
+        ? jobsWithOutstandingReimbursements.map(toViewerJobRef)
+        : jobsWithOutstandingReimbursements,
+      jobsWithUnpaidServiceFees: isViewer
+        ? jobsWithUnpaidServiceFees.map(toViewerJobRef)
+        : jobsWithUnpaidServiceFees,
+      jobsWithIncidents: isViewer
+        ? jobsWithIncidents.map(toViewerJobRef)
+        : jobsWithIncidents,
       monthlyActivity,
     });
   } catch (error) {
