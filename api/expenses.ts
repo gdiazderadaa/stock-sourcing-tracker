@@ -55,6 +55,30 @@ export default async function handler(req: any, res: any) {
       }
     }
 
+    if (req.method === 'DELETE') {
+      try {
+        const expense = await prisma.expense.findUnique({
+          where: { id },
+          include: { reimbursementAllocations: true },
+        });
+
+        if (!expense) {
+          return res.status(404).json({ error: 'Expense not found' });
+        }
+
+        if (expense.reimbursementAllocations.length > 0) {
+          return res.status(409).json({ error: 'Cannot delete an expense that has been reimbursed' });
+        }
+
+        await prisma.expense.delete({ where: { id } });
+
+        return res.status(200).json({ success: true });
+      } catch (error) {
+        console.error('Delete expense error:', error);
+        return res.status(500).json({ error: 'Internal server error' });
+      }
+    }
+
     return res.status(405).json({ error: 'Method not allowed' });
   }
 

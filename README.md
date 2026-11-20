@@ -171,6 +171,7 @@ This will run both the frontend and API routes locally.
 - Tracking links open the Royal Mail or Evri website when the courier provider or courier name identifies that carrier; carrier statuses are not synchronized automatically
 - Job statuses move from purchased to preparing to partially shipped, then shipped, then completed. A shipment registration can cover any number of the declared boxes; the job becomes partially shipped when some boxes are sent and shipped once every declared box is registered. Shipment date, courier, and notes are shared by all boxes, while tracking numbers, costs, and send dates belong to each box.
 - When the agent pays for shipping (`shippingPaidBy = AGENT`), the SHIPPING expense is created or updated automatically as the sum of the registered parcel costs; parcels without a cost (e.g. prepaid labels) are excluded. The same applies to purchase expenses when `purchasePaidBy = AGENT`.
+- If the automatic expense no longer applies (cost drops to zero or the payer is no longer the agent), it is deleted automatically as long as it has no reimbursement allocations. Expenses can also be deleted manually from the job detail page under the same condition: an expense that has received any reimbursement allocation cannot be deleted.
 - Each job can have multiple expenses (purchase and shipping)
 - Each job can have multiple gift cards
 - Each job can have multiple service payments

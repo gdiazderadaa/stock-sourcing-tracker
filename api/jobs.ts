@@ -258,10 +258,11 @@ export default async function handler(req: any, res: any) {
                   : currentJob.status;
             const shippingPaidBy = registration.shippingPaidBy ?? currentJob.shippingPaidBy;
 
+            const existingShippingExpense = await tx.expense.findFirst({
+              where: { jobId: id, expenseType: 'SHIPPING' },
+              include: { reimbursementAllocations: true },
+            });
             if (shippingPaidBy === 'AGENT' && parcelTotal > 0) {
-              const existingShippingExpense = await tx.expense.findFirst({
-                where: { jobId: id, expenseType: 'SHIPPING' },
-              });
               const expenseData = {
                 amount: parcelTotal,
                 paidBy: 'AGENT',
@@ -279,6 +280,12 @@ export default async function handler(req: any, res: any) {
                   },
                 });
               }
+            } else if (
+              existingShippingExpense &&
+              existingShippingExpense.paidBy === 'AGENT' &&
+              existingShippingExpense.reimbursementAllocations.length === 0
+            ) {
+              await tx.expense.delete({ where: { id: existingShippingExpense.id } });
             }
 
             const updatedJob = await tx.job.update({
@@ -328,7 +335,14 @@ export default async function handler(req: any, res: any) {
         const job = await prisma.$transaction(async (tx: any) => {
           const currentJob = await tx.job.findUnique({
             where: { id },
-            select: { boxesCount: true, status: true, shippingCost: true, shippingPaidBy: true },
+            select: {
+              boxesCount: true,
+              status: true,
+              purchaseAmount: true,
+              purchasePaidBy: true,
+              shippingCost: true,
+              shippingPaidBy: true,
+            },
           });
           if (!currentJob) return null;
 
@@ -366,85 +380,107 @@ export default async function handler(req: any, res: any) {
             },
           });
 
-          // Check if we need to create or update purchase expense
-          if (validated.purchasePaidBy === 'AGENT' && validated.purchaseAmount) {
+          // Check if we need to create, update, or remove the purchase expense
+          const purchaseFieldsTouched = validated.purchasePaidBy !== undefined || validated.purchaseAmount !== undefined;
+          if (purchaseFieldsTouched) {
+            const purchasePaidBy = validated.purchasePaidBy ?? currentJob.purchasePaidBy;
+            const purchaseAmount = validated.purchaseAmount ?? Number(currentJob.purchaseAmount ?? 0);
             const existingPurchaseExpense = await tx.expense.findFirst({
               where: {
                 jobId: id,
                 expenseType: 'PURCHASE',
               },
+              include: { reimbursementAllocations: true },
             });
 
-            const paymentDate = validated.purchaseDate
-              ? new Date(validated.purchaseDate)
-              : existingPurchaseExpense?.paymentDate
-              ? new Date(existingPurchaseExpense.paymentDate)
-              : new Date();
+            if (purchasePaidBy === 'AGENT' && purchaseAmount > 0) {
+              const paymentDate = validated.purchaseDate
+                ? new Date(validated.purchaseDate)
+                : existingPurchaseExpense?.paymentDate
+                ? new Date(existingPurchaseExpense.paymentDate)
+                : new Date();
 
-            if (existingPurchaseExpense) {
-              await tx.expense.update({
-                where: { id: existingPurchaseExpense.id },
-                data: {
-                  amount: validated.purchaseAmount,
-                  paidBy: 'AGENT',
-                  paymentDate,
-                },
-              });
-            } else {
-              await tx.expense.create({
-                data: {
-                  jobId: id,
-                  expenseType: 'PURCHASE',
-                  amount: validated.purchaseAmount,
-                  paidBy: 'AGENT',
-                  paymentDate,
-                  reimbursementStatus: 'PENDING',
-                },
-              });
+              if (existingPurchaseExpense) {
+                await tx.expense.update({
+                  where: { id: existingPurchaseExpense.id },
+                  data: {
+                    amount: purchaseAmount,
+                    paidBy: 'AGENT',
+                    paymentDate,
+                  },
+                });
+              } else {
+                await tx.expense.create({
+                  data: {
+                    jobId: id,
+                    expenseType: 'PURCHASE',
+                    amount: purchaseAmount,
+                    paidBy: 'AGENT',
+                    paymentDate,
+                    reimbursementStatus: 'PENDING',
+                  },
+                });
+              }
+            } else if (
+              existingPurchaseExpense &&
+              existingPurchaseExpense.paidBy === 'AGENT' &&
+              existingPurchaseExpense.reimbursementAllocations.length === 0
+            ) {
+              await tx.expense.delete({ where: { id: existingPurchaseExpense.id } });
             }
           }
 
-          // Check if we need to create or update shipping expense
+          // Check if we need to create, update, or remove the shipping expense
           const pricedParcels = updatedParcels.filter((parcel: any) => parcel.shippingCost !== null);
           const parcelTotal = pricedParcels.length > 0
             ? pricedParcels.reduce((total: number, parcel: any) => total + Number(parcel.shippingCost), 0)
             : undefined;
           const shippingPaidBy = validated.shippingPaidBy ?? currentJob.shippingPaidBy;
           const shippingAmount = parcelTotal ?? validated.shippingCost ?? Number(currentJob.shippingCost ?? 0);
-          if (shippingPaidBy === 'AGENT' && shippingAmount > 0) {
+          const shippingFieldsTouched = validated.shippingPaidBy !== undefined || validated.shippingCost !== undefined;
+          if (shippingFieldsTouched) {
             const existingShippingExpense = await tx.expense.findFirst({
               where: {
                 jobId: id,
                 expenseType: 'SHIPPING',
               },
+              include: { reimbursementAllocations: true },
             });
 
-            const paymentDate = validated.shipmentDate
-              ? new Date(validated.shipmentDate)
-              : existingShippingExpense?.paymentDate
-              ? new Date(existingShippingExpense.paymentDate)
-              : new Date();
+            if (shippingPaidBy === 'AGENT' && shippingAmount > 0) {
+              const paymentDate = validated.shipmentDate
+                ? new Date(validated.shipmentDate)
+                : existingShippingExpense?.paymentDate
+                ? new Date(existingShippingExpense.paymentDate)
+                : new Date();
 
-            if (existingShippingExpense) {
-              await tx.expense.update({
-                where: { id: existingShippingExpense.id },
-                data: {
-                  amount: shippingAmount,
-                  paidBy: 'AGENT',
-                  paymentDate,
-                },
-              });
-            } else {
-              await tx.expense.create({
-                data: {
-                  jobId: id,
-                  expenseType: 'SHIPPING',
-                  amount: shippingAmount,
-                  paidBy: 'AGENT',
-                  paymentDate,
-                  reimbursementStatus: 'PENDING',
-                },
-              });
+              if (existingShippingExpense) {
+                await tx.expense.update({
+                  where: { id: existingShippingExpense.id },
+                  data: {
+                    amount: shippingAmount,
+                    paidBy: 'AGENT',
+                    paymentDate,
+                  },
+                });
+              } else {
+                await tx.expense.create({
+                  data: {
+                    jobId: id,
+                    expenseType: 'SHIPPING',
+                    amount: shippingAmount,
+                    paidBy: 'AGENT',
+                    paymentDate,
+                    reimbursementStatus: 'PENDING',
+                  },
+                });
+              }
+            } else if (
+              existingShippingExpense &&
+              existingShippingExpense.paidBy === 'AGENT' &&
+              existingShippingExpense.reimbursementAllocations.length === 0
+            ) {
+              await tx.expense.delete({ where: { id: existingShippingExpense.id } });
             }
           }
 

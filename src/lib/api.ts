@@ -167,6 +167,10 @@ export const api = {
         method: 'PUT',
         body: JSON.stringify(data),
       }),
+    delete: (id: string) =>
+      fetchAPI(`/expenses?id=${id}`, {
+        method: 'DELETE',
+      }),
   },
   giftCards: {
     create: (data: any) =>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { api } from '../lib/api';
-import type { Courier, Job, Parcel } from '../types';
+import type { Courier, Expense, Job, Parcel } from '../types';
 import { ArrowLeft, Edit, Trash2, Plus, Save, X } from 'lucide-react';
 
 interface ShipmentBoxDraft {
@@ -299,6 +299,22 @@ export default function JobDetail() {
     } catch (error) {
       console.error('Failed to add expense:', error);
       alert('Failed to add expense');
+    }
+  };
+
+  const canDeleteExpense = (expense: Expense) =>
+    !expense.reimbursementAllocations || expense.reimbursementAllocations.length === 0;
+
+  const handleDeleteExpense = async (expenseId: string) => {
+    if (!job) return;
+    if (!window.confirm('Delete this expense?')) return;
+
+    try {
+      await api.expenses.delete(expenseId);
+      loadJob(job.id);
+    } catch (error) {
+      console.error('Failed to delete expense:', error);
+      alert(error instanceof Error ? error.message : 'Failed to delete expense');
     }
   };
 
@@ -740,10 +756,20 @@ export default function JobDetail() {
                   Paid by: {purchaseExpense.paidBy}
                 </div>
               </div>
-              <div className="text-right">
-                <div className="font-medium">£{Number(purchaseExpense.amount).toFixed(2)}</div>
-                <div className="text-sm text-gray-600">
-                  {purchaseExpense.reimbursementStatus.replace('_', ' ')}
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={() => handleDeleteExpense(purchaseExpense.id)}
+                  disabled={!canDeleteExpense(purchaseExpense)}
+                  title={canDeleteExpense(purchaseExpense) ? 'Delete expense' : 'Cannot delete: reimbursement recorded'}
+                  className="p-1.5 text-gray-400 hover:text-red-600 transition-colors disabled:opacity-40 disabled:hover:text-gray-400"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+                <div className="text-right">
+                  <div className="font-medium">£{Number(purchaseExpense.amount).toFixed(2)}</div>
+                  <div className="text-sm text-gray-600">
+                    {purchaseExpense.reimbursementStatus.replace('_', ' ')}
+                  </div>
                 </div>
               </div>
             </div>
@@ -759,10 +785,20 @@ export default function JobDetail() {
                   Paid by: {shippingExpense.paidBy}
                 </div>
               </div>
-              <div className="text-right">
-                <div className="font-medium">£{Number(shippingExpense.amount).toFixed(2)}</div>
-                <div className="text-sm text-gray-600">
-                  {shippingExpense.reimbursementStatus.replace('_', ' ')}
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={() => handleDeleteExpense(shippingExpense.id)}
+                  disabled={!canDeleteExpense(shippingExpense)}
+                  title={canDeleteExpense(shippingExpense) ? 'Delete expense' : 'Cannot delete: reimbursement recorded'}
+                  className="p-1.5 text-gray-400 hover:text-red-600 transition-colors disabled:opacity-40 disabled:hover:text-gray-400"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+                <div className="text-right">
+                  <div className="font-medium">£{Number(shippingExpense.amount).toFixed(2)}</div>
+                  <div className="text-sm text-gray-600">
+                    {shippingExpense.reimbursementStatus.replace('_', ' ')}
+                  </div>
                 </div>
               </div>
             </div>
