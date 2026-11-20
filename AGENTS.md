@@ -135,3 +135,5 @@ import { ArrowLeft, Save } from 'lucide-react';
 ## Vercel Configuration
 
 `vercel.json` builds the frontend to `dist`. API handlers are separate TypeScript files in `api/`; shared server utilities live in `api-lib/`. The Vercel build generates Prisma Client and runs `npm run build`; database migrations are a separate, controlled deployment step.
+
+`vercel.json` includes a catch-all rewrite (`/(.*)` → `/index.html`) so client-side routes such as `/jobs/:id` work on direct loads and refreshes. The rewrite applies after filesystem checks, so `/api/*` serverless functions are unaffected. Keep this rewrite in place if the SPA routing strategy changes.
