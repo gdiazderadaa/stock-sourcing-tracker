@@ -183,6 +183,7 @@ export default function Dashboard() {
               const totalServicePaid = job.servicePayments?.reduce((sum, p) => sum + Number(p.amount), 0) || 0;
               const outstandingServiceFee = job.outstandingServiceFee
                 ?? (Number(job.agreedServiceFee ?? 0) - totalServicePaid);
+              const outstandingReimbursements = job.outstandingReimbursements ?? 0;
               const hasIncident = job.purchaseIncident || job.shippingIncident;
 
               return (
@@ -207,7 +208,12 @@ export default function Dashboard() {
                       </div>
                       {outstandingServiceFee > 0 && (
                         <div className="text-xs text-orange-600 font-medium">
-                          £{outstandingServiceFee.toFixed(2)} outstanding
+                          £{outstandingServiceFee.toFixed(2)} service fee outstanding
+                        </div>
+                      )}
+                      {outstandingReimbursements > 0 && (
+                        <div className="text-xs text-green-600 font-medium">
+                          £{outstandingReimbursements.toFixed(2)} reimbursements outstanding
                         </div>
                       )}
                     </div>

@@ -135,6 +135,7 @@ export interface Job {
   totalServicePayments?: number;
   totalReimbursements?: number;
   outstandingServiceFee?: number;
+  outstandingReimbursements?: number;
 }
 
 export interface Settings {

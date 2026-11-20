@@ -72,7 +72,7 @@ The application uses environment-based credentials with two roles and HMAC-signe
 - `/api/auth` validates against `ADMIN_EMAIL`/`ADMIN_PASSWORD` (role `admin`) or `RESELLER_EMAIL`/`RESELLER_PASSWORD` (role `viewer`) and returns a signed token.
 - Tokens are `base64url(payload).hmac-sha256` signed with `AUTH_SECRET` (falls back to `ADMIN_PASSWORD`), carry `{ email, role, exp }`, and expire after 30 days. See `api-lib/auth.ts`.
 - `getSessionFromRequest` verifies the signature and returns `{ email, role }`; `requireAdmin` returns 401/403 for non-admin callers.
-- The `viewer` (reseller) role is read-only: every non-GET endpoint rejects viewers with 403, and job/dashboard GET payloads are projected to hide internal financial fields (`purchaseAmount`, `agreedServiceFee`, `paidBy`, gift cards). Viewers still see tracking/shipping data, job stats, and actionable amounts (`outstandingServiceFee`, expense `outstandingAmount`, reimbursement statuses). Financial and Settings pages are admin-only in the UI (`AdminRoute` in `App.tsx`).
+- The `viewer` (reseller) role is read-only: every non-GET endpoint rejects viewers with 403, and job/dashboard GET payloads are projected to hide internal financial fields (`purchaseAmount`, `agreedServiceFee`, `paidBy`, gift cards). Viewers still see tracking/shipping data, job stats, and actionable amounts (`outstandingServiceFee`, `outstandingReimbursements`, expense `outstandingAmount`, reimbursement statuses). Financial and Settings pages are admin-only in the UI (`AdminRoute` in `App.tsx`).
 - Token is stored in localStorage and sent in the Authorization header. Authentication is not backed by database sessions; there are no `User`/`Session` models in the Prisma schema.
 
 ## Data Model

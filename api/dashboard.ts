@@ -1,6 +1,17 @@
 import { prisma } from '../api-lib/prisma.js';
 import { getSessionFromRequest } from '../api-lib/auth.js';
 
+const getOutstandingReimbursements = (job: any) =>
+  (job.expenses || [])
+    .filter((expense: any) => expense.paidBy === 'AGENT')
+    .reduce((sum: number, expense: any) => {
+      const reimbursed = (expense.reimbursementAllocations || []).reduce(
+        (total: number, allocation: any) => total + Number(allocation.allocatedAmount),
+        0,
+      );
+      return sum + Number(expense.amount) - reimbursed;
+    }, 0);
+
 // Viewer (reseller) projections: strip internal financial fields
 // from job objects embedded in the dashboard payload.
 const toViewerDashboardJob = (job: any) => {
@@ -24,6 +35,7 @@ const toViewerDashboardJob = (job: any) => {
       notes: p.notes,
     })),
     outstandingServiceFee: Number(job.agreedServiceFee ?? 0) - totalServicePaid,
+    outstandingReimbursements: getOutstandingReimbursements(job),
   };
 };
 
@@ -126,8 +138,17 @@ export default async function handler(req: any, res: any) {
       include: {
         store: true,
         servicePayments: true,
+        expenses: {
+          include: {
+            reimbursementAllocations: true,
+          },
+        },
       },
     });
+    const recentJobsWithBalances = recentJobs.map((job) => ({
+      ...job,
+      outstandingReimbursements: getOutstandingReimbursements(job),
+    }));
 
     // Jobs with outstanding reimbursements
     const jobsWithOutstandingReimbursements = jobs.filter(job => {
@@ -213,7 +234,9 @@ export default async function handler(req: any, res: any) {
         totalExpensesAdvanced: isViewer ? 0 : totalExpensesAdvanced,
         totalReimbursementsReceived,
       },
-      recentJobs: isViewer ? recentJobs.map(toViewerDashboardJob) : recentJobs,
+      recentJobs: isViewer
+        ? recentJobsWithBalances.map(toViewerDashboardJob)
+        : recentJobsWithBalances,
       jobsWithOutstandingReimbursements: isViewer
         ? jobsWithOutstandingReimbursements.map(toViewerJobRef)
         : jobsWithOutstandingReimbursements,
