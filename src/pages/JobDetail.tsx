@@ -532,12 +532,19 @@ export default function JobDetail() {
                       className="grid grid-cols-1 gap-3 py-4 md:grid-cols-[1fr_1fr_auto]"
                     >
                       <div className="md:col-span-3">
-                        <div className="mb-2 flex items-center gap-2">
-                          <span className="font-medium">Box {boxNumber}</span>
-                          <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                            parcel?.shippedAt ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'
-                          }`}>
-                            {parcel?.shippedAt ? 'Sent' : 'Not sent'}
+                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="font-medium">Box {boxNumber}</span>
+                            <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                              parcel?.shippedAt ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'
+                            }`}>
+                              {parcel?.shippedAt ? 'Sent' : 'Not sent'}
+                            </span>
+                          </div>
+                          <span className="text-sm text-gray-600">
+                            {parcel?.shippedAt
+                              ? `Registered ${new Date(parcel.shippedAt).toLocaleDateString('en-GB')}`
+                              : 'Not registered yet'}
                           </span>
                         </div>
                       </div>
@@ -575,12 +582,7 @@ export default function JobDetail() {
                           className="w-full min-w-0 rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
                         />
                       </div>
-                      <div className="flex flex-col justify-end gap-2 md:items-end">
-                        <span className="text-sm text-gray-600">
-                          {parcel?.shippedAt
-                            ? `Registered ${new Date(parcel.shippedAt).toLocaleDateString('en-GB')}`
-                            : 'Not registered yet'}
-                        </span>
+                      <div className="flex md:pt-6 md:items-start md:justify-end">
                         <button
                           type="submit"
                           disabled={!job.shipmentDate || !job.courierId || savingParcelNumber !== null}
