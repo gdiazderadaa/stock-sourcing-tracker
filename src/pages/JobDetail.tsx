@@ -538,14 +538,11 @@ export default function JobDetail() {
                             <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${
                               parcel?.shippedAt ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'
                             }`}>
-                              {parcel?.shippedAt ? 'Sent' : 'Not sent'}
+                              {parcel?.shippedAt
+                                ? `Sent on ${new Date(parcel.shippedAt).toLocaleDateString('en-GB')}`
+                                : 'Not sent'}
                             </span>
                           </div>
-                          <span className="text-sm text-gray-600">
-                            {parcel?.shippedAt
-                              ? `Registered ${new Date(parcel.shippedAt).toLocaleDateString('en-GB')}`
-                              : 'Not registered yet'}
-                          </span>
                         </div>
                       </div>
                       <div className="min-w-0">
