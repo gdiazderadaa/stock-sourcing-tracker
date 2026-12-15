@@ -364,9 +364,42 @@ npm run prisma:studio
 - Keep dependencies updated: `npm audit fix`
 - Review Vercel security headers if needed
 
+## Third-Party Components and Attribution
+
+Stock Sourcing Tracker is an independently developed project. It uses third-party
+open-source libraries and tools, including:
+
+- React and React DOM
+- React Router
+- TypeScript
+- Vite
+- Tailwind CSS
+- Prisma and Prisma Client
+- Zod
+- Lucide React
+- bcrypt
+- Express
+- PostgreSQL
+
+These projects are maintained by their respective authors and are not owned by
+Stock Sourcing Tracker. Each third-party component remains subject to its own
+licence, copyright notices, trademarks, and terms. The applicable licence
+information is available from the respective project and package distributions.
+
+References and links to Aiven, Vercel, Prisma, React, and Vite documentation are
+provided for technical reference. Their names and trademarks belong to their
+respective owners. Mention of a product or service does not imply affiliation
+with or endorsement by its provider.
+
+Any third-party assets included in this repository should retain their original
+notices and attribution where required by their applicable licences.
+
 ## License
 
-This project is for personal use only.
+The original Stock Sourcing Tracker project code is licensed under the MIT
+License. See the [LICENSE](LICENSE) file for the licence text. Third-party
+components and assets are excluded from this grant and remain under their
+respective licences.
 
 ## Support
 
