@@ -254,6 +254,19 @@ export default function JobDetail() {
     }
   };
 
+  const handleDeleteParcel = async (parcel: Parcel) => {
+    if (!job) return;
+    if (!window.confirm(`Delete Box ${parcel.boxNumber} and undo its shipment registration?`)) return;
+
+    try {
+      const updatedJob = await api.jobs.deleteParcel(job.id, parcel.id);
+      setJob(updatedJob);
+    } catch (error) {
+      console.error('Failed to delete box:', error);
+      alert(error instanceof Error ? error.message : 'Unable to delete this box. Please try again.');
+    }
+  };
+
   const handleDelete = async () => {
     if (!confirm('Are you sure you want to delete this job?')) return;
     if (!id) return;
@@ -690,13 +703,24 @@ export default function JobDetail() {
                             <span className="text-gray-700">£{Number(parcel.shippingCost).toFixed(2)}</span>
                           )}
                           {!isViewer && (
-                            <button
-                              type="button"
-                              onClick={() => openRegisterModal(parcel)}
-                              className="font-medium text-blue-700 underline hover:text-blue-900"
-                            >
-                              Edit
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => openRegisterModal(parcel)}
+                                className="font-medium text-blue-700 underline hover:text-blue-900"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteParcel(parcel)}
+                                className="inline-flex items-center gap-1 font-medium text-red-600 hover:text-red-800"
+                                title={`Delete Box ${boxNumber}`}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                                Delete
+                              </button>
+                            </>
                           )}
                         </div>
                       )}

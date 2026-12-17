@@ -574,6 +574,105 @@ export default async function handler(req: any, res: any) {
     }
 
     if (req.method === 'DELETE') {
+      const { parcelId } = req.query;
+      if (parcelId) {
+        try {
+          const result = await prisma.$transaction(async (tx: any) => {
+            const currentJob = await tx.job.findUnique({
+              where: { id },
+              include: {
+                parcels: true,
+                expenses: { where: { expenseType: 'SHIPPING' }, include: { reimbursementAllocations: true } },
+              },
+            });
+            if (!currentJob) return { error: 'Job not found' };
+            const parcel = currentJob.parcels.find((item: any) => item.id === parcelId);
+            if (!parcel) return { error: 'Box not found' };
+
+            const remainingParcels = currentJob.parcels.filter((item: any) => item.id !== parcelId);
+            const pricedParcels = remainingParcels.filter((item: any) => item.shippingCost !== null);
+            const shippingTotal = pricedParcels.reduce(
+              (total: number, item: any) => total + Number(item.shippingCost),
+              0,
+            );
+            const shippingExpense = currentJob.expenses[0];
+            const allocatedShipping = (shippingExpense?.reimbursementAllocations || []).reduce(
+              (total: number, allocation: any) => total + Number(allocation.allocatedAmount),
+              0,
+            );
+
+            if (
+              shippingExpense?.paidBy === 'AGENT' &&
+              allocatedShipping > (pricedParcels.length > 0 ? shippingTotal : 0) + 0.01
+            ) {
+              return { error: 'This box cannot be deleted because the remaining shipping cost is lower than the amount already reimbursed. Adjust the reimbursement first.' };
+            }
+
+            await tx.parcel.delete({ where: { id: parcelId } });
+
+            const shippedCount = remainingParcels.filter((item: any) => item.shippedAt).length;
+            const expectedBoxes = currentJob.boxesCount ?? Math.max(
+              0,
+              ...remainingParcels.map((item: any) => item.boxNumber),
+            );
+            const allBoxesShipped = expectedBoxes > 0
+              && Array.from({ length: expectedBoxes }, (_, index) => index + 1)
+                .every((boxNumber) => remainingParcels.find((item: any) => item.boxNumber === boxNumber)?.shippedAt);
+            const status = currentJob.status === 'COMPLETED'
+              ? 'COMPLETED'
+              : allBoxesShipped
+                ? 'SHIPPED'
+                : shippedCount > 0
+                  ? 'PARTIALLY_SHIPPED'
+                  : ['SHIPPED', 'PARTIALLY_SHIPPED'].includes(currentJob.status)
+                    ? 'PREPARING'
+                    : currentJob.status;
+
+            if (shippingExpense?.paidBy === 'AGENT') {
+              if (pricedParcels.length > 0 && shippingTotal > 0) {
+                await tx.expense.update({
+                  where: { id: shippingExpense.id },
+                  data: { amount: shippingTotal },
+                });
+              } else if (shippingExpense.reimbursementAllocations.length === 0) {
+                await tx.expense.delete({ where: { id: shippingExpense.id } });
+              }
+            }
+
+            const updatedJob = await tx.job.update({
+              where: { id },
+              data: {
+                status,
+                shippingCost: pricedParcels.length > 0 ? shippingTotal : null,
+              },
+              include: {
+                store: true,
+                courier: true,
+                parcels: { orderBy: { boxNumber: 'asc' } },
+                expenses: {
+                  include: {
+                    reimbursementAllocations: {
+                      include: { reimbursement: true },
+                    },
+                  },
+                },
+                giftCards: true,
+                servicePayments: true,
+              },
+            });
+            return { job: updatedJob };
+          });
+
+          if (result.error === 'Job not found') return res.status(404).json({ error: result.error });
+          if (result.error === 'Box not found') return res.status(404).json({ error: result.error });
+          if (result.error) return res.status(409).json({ error: result.error });
+          return res.status(200).json(withExpenseReimbursementStatuses(withShippingSummary(result.job)));
+        } catch (error) {
+          console.error('Delete parcel error:', error);
+          return res.status(500).json({ error: 'Internal server error' });
+        }
+      }
+
       try {
         await prisma.job.delete({
           where: { id },
