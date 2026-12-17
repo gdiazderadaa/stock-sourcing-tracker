@@ -171,7 +171,7 @@ This will run both the frontend and API routes locally.
 ### Key Relationships
 
 - Each job has one store and optionally one courier; that courier applies to all of the job's parcels
-- Each parcel belongs to one job and represents one box
+- Each parcel belongs to one job and represents one box; admins can delete an individual box registration from the job's Shipping Details, which recalculates shipment status and shipping totals
 - Parcel shipping costs are optional; the job's shipping total is calculated from known parcel costs and can be partial
 - Tracking links open the Royal Mail or Evri website when the courier provider or courier name identifies that carrier; carrier statuses are not synchronized automatically
 - Job statuses move from purchased to preparing to partially shipped, then shipped, then completed. A shipment registration can cover any number of the declared boxes; the job becomes partially shipped when some boxes are sent and shipped once every declared box is registered. Shipment date, courier, and notes are shared by all boxes, while tracking numbers, costs, and send dates belong to each box.
