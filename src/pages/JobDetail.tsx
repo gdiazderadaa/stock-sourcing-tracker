@@ -703,22 +703,24 @@ export default function JobDetail() {
                             <span className="text-gray-700">£{Number(parcel.shippingCost).toFixed(2)}</span>
                           )}
                           {!isViewer && (
-                            <button
-                              type="button"
-                              onClick={() => openRegisterModal(parcel)}
-                              className="font-medium text-blue-700 underline hover:text-blue-900"
-                            >
-                              Edit
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteParcel(parcel)}
-                              className="inline-flex items-center gap-1 font-medium text-red-600 hover:text-red-800"
-                              title={`Delete Box ${boxNumber}`}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                              Delete
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => openRegisterModal(parcel)}
+                                className="font-medium text-blue-700 underline hover:text-blue-900"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteParcel(parcel)}
+                                className="inline-flex items-center gap-1 font-medium text-red-600 hover:text-red-800"
+                                title={`Delete Box ${boxNumber}`}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                                Delete
+                              </button>
+                            </>
                           )}
                         </div>
                       )}
